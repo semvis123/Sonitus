@@ -14,7 +14,7 @@
 	NSString *page = NSProcessInfo.processInfo.environment[@"PAGE"];
 	UIViewController *root = [[bundle principalClass] new];
 	UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:root];
-	if (page) [navigation pushViewController:[NSClassFromString(page) new] animated:NO];
+	if (page && ![root isKindOfClass:NSClassFromString(page)]) [navigation pushViewController:[NSClassFromString(page) new] animated:NO];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 	self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];

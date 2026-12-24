@@ -1,0 +1,123 @@
+// Shows Apple's own Control Center volume screen, with its noise control button, for the fake headphones
+// and operates that button. STEP says how far to go before the screenshot: button, modes, or a mode name.
+// The screen is hosted by this app instead of SpringBoard.
+#import <UIKit/UIKit.h>
+#import "fakes.h"
+
+#define REPORT(...) NSLog(@"NOISE %@", [NSString stringWithFormat:__VA_ARGS__])
+#define EXPECT(cond, ...) REPORT(@"%@ %@", (cond) ? @"ok  " : @"FAIL", [NSString stringWithFormat:__VA_ARGS__])
+
+static id value(id object, NSString *key) {
+	@try { return [object valueForKey:key]; } @catch (NSException *e) { REPORT(@"no %@ on %@", key, [object class]); return nil; }
+}
+
+static void labels(UIView *view, NSMutableArray *found) {
+	if ([view isKindOfClass:UILabel.class] && [(UILabel *)view text].length && !view.hidden && view.alpha > 0) [found addObject:[(UILabel *)view text]];
+	for (UIView *child in view.subviews) labels(child, found);
+}
+
+static UIViewController *build(const char *cls, id audioController) {
+	id object = [objc_getClass(cls) alloc];
+	return sendWith(object, "initWithAudioModuleController:", audioController);
+}
+
+@interface AppDelegate : UIResponder <UIApplicationDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@property (nonatomic, strong) UIViewController *volume, *background;
+@end
+
+@implementation AppDelegate
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+	protocolName = @"jp.co.sony.songpal.mdr.link";
+	connectFakeAccessory();
+	id audioController = sendWith([objc_getClass("MRUAudioModuleController") alloc], "initWithOutputDeviceRouteController:", routeController(device(@"WH-1000XM3")));
+	self.background = build("MRUVolumeBackgroundViewController", audioController);
+	self.volume = build("MRUVolumeViewController", audioController);
+	REPORT(@"audio %@, background %@, volume %@", audioController, self.background, self.volume);
+
+	self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+	self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+	UIViewController *root = [UIViewController new];
+	self.window.rootViewController = root;
+	[self.window makeKeyAndVisible];
+
+	CAGradientLayer *wallpaper = [CAGradientLayer layer];
+	wallpaper.frame = root.view.bounds;
+	wallpaper.colors = @[ (id)[UIColor colorWithRed:0.05 green:0.35 blue:0.45 alpha:1].CGColor, (id)[UIColor colorWithRed:0.02 green:0.05 blue:0.08 alpha:1].CGColor ];
+	[root.view.layer addSublayer:wallpaper];
+	UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+	blur.frame = root.view.bounds;
+	[root.view addSubview:blur];
+
+	[root addChildViewController:self.background];
+	self.background.view.frame = root.view.bounds;
+	[root.view addSubview:self.background.view];
+	[self.background didMoveToParentViewController:root];
+
+	CGFloat width = [value(self.volume, @"preferredExpandedContentWidth") doubleValue] ?: 130, height = [value(self.volume, @"preferredExpandedContentHeight") doubleValue] ?: 360;
+	[root addChildViewController:self.volume];
+	for (NSString *name in @[ @"willTransitionToExpandedContentMode:", @"didTransitionToExpandedContentMode:" ]) {
+		SEL sel = NSSelectorFromString(name);
+		if ([self.volume respondsToSelector:sel]) ((void (*)(id, SEL, BOOL))objc_msgSend)(self.volume, sel, YES);
+	}
+	self.volume.view.frame = CGRectMake((root.view.bounds.size.width - width) / 2, (root.view.bounds.size.height - height) / 2, width, height);
+	[root.view addSubview:self.volume.view];
+	[self.volume didMoveToParentViewController:root];
+
+	[self after:3 run:^{ [self operate:NSProcessInfo.processInfo.environment[@"STEP"] ?: @"button"]; }];
+	return YES;
+}
+
+// a timer and not the main queue: received() spins the run loop, which must stay able to drain that queue
+- (void)after:(double)seconds run:(void (^)(void))block { [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) { block(); }]; }
+
+- (void)describe:(UIView *)view as:(NSString *)name {
+	NSMutableArray *found = [NSMutableArray array];
+	labels(view, found);
+	REPORT(@"%@: %@ frame %@, text: %@", name, view.class, NSStringFromCGRect([view convertRect:view.bounds toView:nil]), [found componentsJoinedByString:@" | "]);
+}
+
+// a finger can only reach a control that hit testing finds
+- (void)tap:(UIControl *)control name:(NSString *)name {
+	UIView *hit = [self.window hitTest:[control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)) toView:nil] withEvent:nil];
+	EXPECT(hit && ([hit isDescendantOfView:control] || [control isDescendantOfView:hit]), @"%@ is reachable by touch (hit %@)", name, hit.class);
+	[control sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+- (void)operate:(NSString *)step {
+	UIControl *button = value(self.background.view, @"primaryListeningModeButton");
+	EXPECT(button && !button.hidden && button.alpha > 0 && button.window && button.bounds.size.width > 0, @"the noise control button is visible");
+	[self describe:self.background.view as:@"screen"];
+	if (!button || [step isEqual:@"button"]) { REPORT(@"done"); return; }
+
+	[self tap:button name:@"noise control button"];
+	[self after:2 run:^{
+		EXPECT([value(button, @"expanded") boolValue], @"tapping it opens the modes");
+		[self describe:button as:@"modes"];
+		NSArray<UIControl *> *choices = value(button, @"buttons");
+		EXPECT(choices.count == 3, @"there are %lu modes", (unsigned long)choices.count);
+		if ([step isEqual:@"modes"]) { REPORT(@"done"); return; }
+
+		NSArray *options = value(button, @"options");
+		NSUInteger index = [[options valueForKey:@"title"] indexOfObjectPassingTest:^BOOL(NSString *title, NSUInteger i, BOOL *stop) { return [title isKindOfClass:NSString.class] && [title.lowercaseString containsString:step.lowercaseString]; }];
+		EXPECT(index < choices.count, @"found the %@ option in %@", step, [options valueForKey:@"title"]);
+		if (index >= choices.count) { REPORT(@"done"); return; }
+		[self tap:choices[index] name:step];
+		NSString *hex = received(4);
+		NSString *match = [step isEqual:@"Transparency"] ? @"^3e0c0[01]0000000868021102.*3c$" : @"^3e0c0[01]000000086802110202010000..3c$";
+		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ to the headphones", step, hex.length ? hex : @"nothing");
+		[self describe:button as:@"after choosing"];
+		REPORT(@"done");
+	}];
+}
+@end
+
+int main(int argc, char **argv) {
+	@autoreleasepool {
+		dlopen("/System/Library/PrivateFrameworks/ControlCenterUIKit.framework/ControlCenterUIKit", RTLD_NOW);
+		dlopen("/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls", RTLD_NOW);
+		NSString *tweak = [NSBundle.mainBundle pathForResource:@"Sonitus" ofType:@"dylib"];
+		if (!dlopen(tweak.UTF8String, RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
+		return UIApplicationMain(argc, argv, nil, @"AppDelegate");
+	}
+}

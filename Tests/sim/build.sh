@@ -32,19 +32,14 @@ clang -dynamiclib -std=c++17 -lc++ "${common[@]}" "$out/Tweak.mm" "$src"/{Sessio
 	-framework Foundation -framework ExternalAccessory -framework CoreBluetooth -framework Cephei -o "$out/Sonitus.dylib"
 clang -std=c++17 -lc++ "${common[@]}" "$here/e2e.mm" -framework Foundation -framework ExternalAccessory -o "$out/e2e"
 
-# settings panel, hosted by a minimal app
-app=$out/SonitusPanel.app; rm -rf "$app"; mkdir -p "$app/sonitusPreferences.bundle"
-cp -R "$out/Frameworks" "$app/"
-cp -R "$src"/Preferences/Resources/* "$app/sonitusPreferences.bundle/"
-clang -bundle -fmodules "${common[@]}" "$src"/Preferences/*.m -framework UIKit -framework BluetoothManager -framework Preferences \
-	-framework Cephei -framework CepheiPrefs -o "$app/sonitusPreferences.bundle/sonitusPreferences"
-clang -fobjc-arc "$here/panel.m" -framework UIKit -o "$app/SonitusPanel"
-cat > "$app/Info.plist" <<PLIST
+# finish_app <app> <executable> <bundle id>
+finish_app() {
+	cat > "$1/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.semvis.sonitus.panel</string>
-<key>CFBundleExecutable</key><string>SonitusPanel</string>
-<key>CFBundleName</key><string>SonitusPanel</string>
+<key>CFBundleIdentifier</key><string>$3</string>
+<key>CFBundleExecutable</key><string>$2</string>
+<key>CFBundleName</key><string>$2</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -54,5 +49,22 @@ cat > "$app/Info.plist" <<PLIST
 <key>NSBluetoothAlwaysUsageDescription</key><string>Paired headphones</string>
 </dict></plist>
 PLIST
-find "$app" -name '*.framework' -maxdepth 2 -exec codesign -fs - {} \;
-codesign -fs - "$app/sonitusPreferences.bundle" "$app"
+	find "$1" -name '*.framework' -maxdepth 2 -exec codesign -fs - {} \;
+	find "$1" \( -name '*.dylib' -o -name '*.bundle' \) -maxdepth 1 -exec codesign -fs - {} \;
+	codesign -fs - "$1"
+}
+
+# settings panel, hosted by a minimal app
+app=$out/SonitusPanel.app; rm -rf "$app"; mkdir -p "$app/sonitusPreferences.bundle"
+cp -R "$out/Frameworks" "$app/"
+cp -R "$src"/Preferences/Resources/* "$app/sonitusPreferences.bundle/"
+clang -bundle -fmodules "${common[@]}" "$src"/Preferences/*.m -framework UIKit -framework BluetoothManager -framework Preferences \
+	-framework Cephei -framework CepheiPrefs -o "$app/sonitusPreferences.bundle/sonitusPreferences"
+clang -fobjc-arc "$here/panel.m" -framework UIKit -o "$app/SonitusPanel"
+finish_app "$app" SonitusPanel com.semvis.sonitus.panel
+
+# Control Center's volume and noise control screen, hosted by a minimal app
+app=$out/NoiseControl.app; rm -rf "$app"; mkdir -p "$app"
+cp -R "$out/Frameworks" "$app/"; cp "$out/Sonitus.dylib" "$app/"
+clang -std=c++17 -lc++ "${common[@]}" "$here/noisecontrol.mm" -framework UIKit -framework QuartzCore -framework Foundation -framework ExternalAccessory -o "$app/NoiseControl"
+finish_app "$app" NoiseControl com.semvis.sonitus.noisecontrol

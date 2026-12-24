@@ -66,8 +66,11 @@ jobs:
       - name: Settings panel screenshots
         if: always()
         run: Tests/sim/run.sh panel out
+      - name: Control Center noise control screenshots
+        if: always()
+        run: Tests/sim/run.sh noise out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: panel-${{ matrix.image }}
+          name: screenshots-${{ matrix.image }}
           path: out/*.jpg

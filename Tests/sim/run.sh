@@ -1,25 +1,34 @@
 #!/bin/bash
-# run.sh e2e|panel <build dir>: run the built test on the newest installed iPhone simulator
+# run.sh e2e|panel|noise <build dir>: run a built test on the newest installed iPhone simulator
 set -uo pipefail
 out=$(cd "$2" && pwd)
 read -r udid name <<< "$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .key as $os | .value[] | select(.name | test("iPhone [0-9]+$")) | {os: ($os | sub(".*iOS-"; "")), udid, name}] | sort_by(.os) | last | "\(.udid) \(.name) (iOS \(.os))"')"
 echo "using $name"
-if [ "$1" = e2e ]; then
-	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn -s "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null
-	exit
-fi
 xcrun simctl boot "$udid" 2>/dev/null
 perl -e 'alarm 420; exec @ARGV' xcrun simctl bootstatus "$udid" | tail -1
-xcrun simctl install "$udid" "$out/SonitusPanel.app" || exit 1
+
+if [ "$1" = e2e ]; then
+	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null
+	exit
+fi
+
+case $1 in
+	panel) app=SonitusPanel; id=com.semvis.sonitus.panel; variable=PAGE; tag=PANEL; steps="SPBRootListController SPBSonyListController" ;;
+	noise) app=NoiseControl; id=com.semvis.sonitus.noisecontrol; variable=STEP; tag=NOISE; steps="button modes Cancellation Transparency" ;;
+esac
+xcrun simctl install "$udid" "$out/$app.app" || exit 1
 status=0
-for page in SPBRootListController SPBSonyListController; do
-	export SIMCTL_CHILD_PAGE=$([ $page = SPBRootListController ] || echo $page)
-	[ -n "$SIMCTL_CHILD_PAGE" ] || unset SIMCTL_CHILD_PAGE
-	xcrun simctl launch --terminate-running-process "$udid" com.semvis.sonitus.panel || status=1
-	sleep 12
-	xcrun simctl spawn "$udid" launchctl list | grep -q com.semvis.sonitus.panel || { echo "$page: app is not running any more"; status=1; }
-	xcrun simctl io "$udid" screenshot --type=jpeg "$out/$page.jpg"
+for step in $steps; do
+	echo "== $step"
+	export "SIMCTL_CHILD_$variable=$step"
+	since=$(date '+%Y-%m-%d %H:%M:%S')
+	xcrun simctl launch --terminate-running-process "$udid" $id || status=1
+	sleep 14
+	xcrun simctl spawn "$udid" launchctl list | grep -q $id || { echo "FAIL $step: the app is not running any more"; status=1; }
+	xcrun simctl io "$udid" screenshot --type=jpeg "$out/$1-$step.jpg"
+	xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate "process == \"$app\" AND (eventMessage CONTAINS \"$tag\" OR eventMessage CONTAINS \"exception\")" | grep -oE "$tag .*|.*exception.*" | cut -c1-500 > step.txt
+	cat step.txt
+	grep -q "$tag FAIL" step.txt && status=1
 done
-xcrun simctl spawn "$udid" log show --last 3m --style compact --predicate 'process == "SonitusPanel" AND (eventMessage CONTAINS "PANEL" OR eventMessage CONTAINS "exception")' | tail -20 | cut -c1-400
-find ~/Library/Logs/DiagnosticReports -name 'SonitusPanel*' -exec sh -c 'sed -n "1,120p" "$1" | cut -c1-400' _ {} \; | head -150
+find ~/Library/Logs/DiagnosticReports -name "$app*" -exec sh -c 'sed -n "1,120p" "$1" | cut -c1-400' _ {} \; | head -150
 exit $status
