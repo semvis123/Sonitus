@@ -4,7 +4,7 @@ index 29931eb..f1306d0 100644
 +++ b/Makefile
 @@ -1,7 +1,9 @@
 -TARGET := iphone:clang:13.3.1
-+TARGET := iphone:clang:14.5
++TARGET := iphone:clang:16.5:15.0
  INSTALL_TARGET_PROCESSES = SpringBoard
  # INSTALL_TARGET_PROCESSES = Preferences
  
@@ -20,7 +20,7 @@ index 3d00731..308eda4 100644
 +++ b/Preferences/Makefile
 @@ -1,9 +1,11 @@
 -TARGET := iphone:clang:13.3.1
-+TARGET := iphone:clang:14.5
++TARGET := iphone:clang:16.5:15.0
  
  include $(THEOS)/makefiles/common.mk
  

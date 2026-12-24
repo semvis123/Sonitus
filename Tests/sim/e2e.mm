@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <ExternalAccessory/ExternalAccessory.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 
 @interface AVOutputDevice : NSObject
@@ -63,6 +64,42 @@ static AVOutputDevice *device(NSString *name) {
 	return d;
 }
 
+// ---- Control Center's own logic, fed with our device ----
+// Answers with the route it was given and nil / 0 to everything else MediaControls asks for.
+@interface FakeRouteController : NSObject
+@property (nonatomic, strong) id primaryOutputDeviceRoute;
+@end
+@implementation FakeRouteController
+- (void)addObserver:(id)observer {}
+- (void)add:(id)observer {}
+- (void)removeObserver:(id)observer {}
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+	return [super methodSignatureForSelector:sel] ?: [objc_getClass("MRUSystemOutputDeviceRouteController") instanceMethodSignatureForSelector:sel];
+}
+- (void)forwardInvocation:(NSInvocation *)invocation {
+	uint8_t zero[64] = {};
+	if (invocation.methodSignature.methodReturnLength) [invocation setReturnValue:zero];
+	printf("      (MediaControls asked the route controller for %s)\n", sel_getName(invocation.selector));
+}
+@end
+
+static id controlCenterModes(AVOutputDevice *avDevice, id *current) {
+	dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
+	dlopen("/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer", RTLD_NOW);
+	if (!dlopen("/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls", RTLD_NOW)) printf("      %s\n", dlerror());
+	typedef id (*Init)(id, SEL, id);
+	Init init = (Init)objc_msgSend;
+	id mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([objc_getClass("MRAVConcreteOutputDevice") alloc], sel_registerName("initWithAVOutputDevice:outputContext:"), avDevice, nil);
+	id route = init([objc_getClass("MPAVOutputDeviceRoute") alloc], sel_registerName("initWithOutputDevices:"), mrDevice ? @[ mrDevice ] : @[]);
+	FakeRouteController *routes = [FakeRouteController new];
+	routes.primaryOutputDeviceRoute = route;
+	id controller = init([objc_getClass("MRUListeningModeController") alloc], sel_registerName("initWithOutputDeviceRouteController:"), routes);
+	[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
+	printf("      device %s, route %s, controller %s\n", [mrDevice description].UTF8String, [route description].UTF8String, [controller description].UTF8String);
+	*current = [controller valueForKey:@"primaryListeningMode"];
+	return [controller valueForKey:@"availablePrimaryListeningModes"];
+}
+
 static NSString *received(NSTimeInterval timeout) {
 	NSMutableString *hex = [NSMutableString string];
 	NSDate *end = [NSDate dateWithTimeIntervalSinceNow:timeout];
@@ -97,6 +134,11 @@ int main(int argc, char **argv) {
 		EXPECT([[ours availableBluetoothListeningModes] isEqual:(@[kNormal, kNC, kTransparency])], @"selected headphones offer Off / NC / Transparency");
 		EXPECT([[ours currentBluetoothListeningMode] isEqual:kNormal], @"current mode starts at Off");
 
+		id current = nil;
+		NSArray *offered = controlCenterModes(ours, &current);
+		EXPECT([[NSSet setWithArray:offered ?: @[]] isEqual:([NSSet setWithObjects:kNormal, kNC, kTransparency, nil])], @"Control Center offers all three modes: %@", [offered componentsJoinedByString:@", "]);
+		EXPECT([current isEqual:kNormal], @"Control Center shows Off as current: %@", current);
+
 		fakeAccessory = subclassInstance("EAAccessory", @{ @"macAddress": IMPV(fakeMac), @"protocolStrings": IMPV(fakeProtocols), @"setDelegate:": IMPV(ignoreSetter) });
 		CFBridgingRetain(fakeAccessory);
 		method_setImplementation(class_getInstanceMethod(objc_getClass("EAAccessoryManager"), @selector(connectedAccessories)), (IMP)connectedAccessories);
@@ -115,7 +157,7 @@ int main(int argc, char **argv) {
 			{ @"jp.co.sony.songpal.mdr.link",  kNormal,       @"^3e0c0[01]0000000868020002.*3c$" },
 			{ @"jp.co.sony.songpal.mdr.link2", kTransparency, @"^3e0c0[01]00000008681501010102.*3c$" },
 		};
-		for (BOOL background : { NO, YES }) {
+		for (BOOL background = NO, done = NO; !done; done = background, background = YES) {
 			for (auto &c : cases) {
 				protocolName = c.protocol;
 				__block BOOL accepted = NO;
