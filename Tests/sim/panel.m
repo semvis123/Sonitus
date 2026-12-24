@@ -142,6 +142,7 @@ static void later(double seconds, dispatch_block_t block) { dispatch_after(dispa
 	if ([view isKindOfClass:NSClassFromString(@"PackageNameHeaderCell")]) {
 		CGRect frame = [view convertRect:view.bounds toView:nil];
 		BOOL full = frame.origin.x == 0 && frame.size.width == self.window.bounds.size.width;
+		for (UIView *up = view; up; up = up.superview) NSLog(@"PANEL   in %@ %@", [up class], NSStringFromCGRect(up.frame));
 		NSLog(@"PANEL %@ header %@ in a window of %g wide", full ? @"ok  " : @"FAIL", NSStringFromCGRect(frame), self.window.bounds.size.width);
 	}
 	for (UIView *child in view.subviews) [self printText:child];
@@ -154,3 +155,17 @@ int main(int argc, char **argv) {
 		return UIApplicationMain(argc, argv, nil, @"AppDelegate");
 	}
 }
+
+// what the table does with the header, and what comes of it
+@interface SonitusTestFrames : NSObject
+@end
+@implementation SonitusTestFrames
++ (void)load {
+	Method method = class_getInstanceMethod(UITableViewCell.class, @selector(setFrame:));
+	void (*original)(id, SEL, CGRect) = (void *)method_getImplementation(method);
+	method_setImplementation(method, imp_implementationWithBlock(^(UITableViewCell *self, CGRect frame) {
+		original(self, @selector(setFrame:), frame);
+		if ([self isKindOfClass:NSClassFromString(@"PackageNameHeaderCell")]) NSLog(@"PANEL setFrame %@ became %@ in %@ %@", NSStringFromCGRect(frame), NSStringFromCGRect(self.frame), self.superview.class, NSStringFromCGRect(self.superview.frame));
+	}));
+}
+@end
