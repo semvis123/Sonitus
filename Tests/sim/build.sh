@@ -30,6 +30,7 @@ common=(-fobjc-arc -I"$src" -I"$THEOS/vendor/include" -I"$THEOS/include" -F"$out
 "$THEOS/bin/logos.pl" -c generator=internal "$src/Tweak.xm" > "$out/Tweak.mm"
 clang -dynamiclib -std=c++17 -lc++ "${common[@]}" "$out/Tweak.mm" "$src"/{SessionController,Sony,Bose,Soundcore,Sennheiser}.mm \
 	-framework Foundation -framework ExternalAccessory -framework CoreBluetooth -framework Cephei -o "$out/Sonitus.dylib"
+clang -fobjc-arc "$here/probe.m" -framework Foundation -o "$out/probe"
 clang -std=c++17 -lc++ "${common[@]}" "$here/e2e.mm" -framework Foundation -framework ExternalAccessory -o "$out/e2e"
 
 # finish_app <app> <executable> <bundle id>

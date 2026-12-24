@@ -1,12 +1,19 @@
 #!/bin/bash
-# run.sh e2e|panel|noise <build dir>: run a built test on the newest installed iPhone simulator
+# run.sh probe|e2e|panel|noise <build dir>: run a built test on the newest installed iPhone simulator
 set -uo pipefail
 out=$(cd "$2" && pwd)
-read -r udid name <<< "$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .key as $os | .value[] | select(.name | test("iPhone [0-9]+$")) | {os: ($os | sub(".*iOS-"; "")), udid, name}] | sort_by(.os) | last | "\(.udid) \(.name) (iOS \(.os))"')"
+# IOS picks the version, e.g. 26.2 or 27
+export IOS=${IOS//./-}
+read -r udid name <<< "$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS-" + env.IOS + "(-|$)")) | .key as $os | .value[] | select(.name | test("^iPhone [0-9]+$")) | {os: ($os | sub(".*iOS-"; "")), udid, name}] | sort_by(.os) | last | "\(.udid) \(.name) (iOS \(.os))"')"
+[ "$udid" = null ] && { echo "no iPhone simulator for iOS $IOS"; xcrun simctl list runtimes; exit 1; }
 echo "using $name"
 xcrun simctl boot "$udid" 2>/dev/null
 perl -e 'alarm 420; exec @ARGV' xcrun simctl bootstatus "$udid" | tail -1
 
+if [ "$1" = probe ]; then
+	xcrun simctl spawn "$udid" "$out/probe" < /dev/null
+	exit
+fi
 if [ "$1" = e2e ]; then
 	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null
 	exit

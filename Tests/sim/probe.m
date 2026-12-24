@@ -23,7 +23,7 @@ static void check(const char *cls, BOOL isMeta, const char *sel) {
 		m ? method_getTypeEncoding(m) : "", image ? (strrchr(image, '/') ?: image) : "class not found");
 }
 
-int main(int argc, char **argv) {
+int main(void) {
 	@autoreleasepool {
 		printf("%s\n", NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
 		// AVFoundation alone must bring AVOutputDevice in, wherever the OS currently keeps it
@@ -46,20 +46,9 @@ int main(int argc, char **argv) {
 		check("PSListController", NO, "loadSpecifiersFromPlistName:target:");
 		check("PSListController", NO, "specifierForID:");
 		check("PSSpecifier", NO, "setValues:titles:");
-		check("MRUListeningModeController", NO, "updatePrimaryListeningMode");
-		check("MRUHearingServiceController", NO, "primaryListeningModeOffAllowed");
+		check("MRUListeningModeController", NO, "setPrimaryListeningMode:completion:");
+		check("MRUVolumeBackgroundViewController", NO, "initWithAudioModuleController:");
 
-		// `probe wait` keeps the process alive so lldb can read the shared cache through it
-		if (argc > 1) {
-			for (NSString *name in @[@"MRUHearingServiceController", @"MRUListeningModeController", @"MRUSystemOutputDeviceRouteController"]) {
-				unsigned count = 0;
-				Method *list = class_copyMethodList(NSClassFromString(name), &count);
-				for (unsigned i = 0; i < count; i++) printf("method -[%s %s] %s\n", name.UTF8String, sel_getName(method_getName(list[i])), method_getTypeEncoding(list[i]));
-				free(list);
-			}
-			fflush(stdout);
-			sleep(300);
-		}
 	}
 	return missing ? 1 : 0;
 }
