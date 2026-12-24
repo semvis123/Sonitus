@@ -32,6 +32,10 @@ static void controllers(UIViewController *controller, NSMutableArray *found) {
 	for (UIViewController *child in controller.childViewControllers) controllers(child, found);
 	controllers(controller.presentedViewController, found);
 }
+static void owners(UIView *view, NSMutableArray *found) {
+	if ([view.nextResponder isKindOfClass:UIViewController.class] && ![found containsObject:view.nextResponder]) [found addObject:view.nextResponder];
+	for (UIView *child in view.subviews) owners(child, found);
+}
 static NSArray<UIViewController *> *onScreen(NSString *cls) {
 	NSMutableArray *found = [NSMutableArray array], *result = [NSMutableArray array];
 	for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -39,6 +43,7 @@ static NSArray<UIViewController *> *onScreen(NSString *cls) {
 	}
 	id shared = value(send(objc_getClass("SBControlCenterController"), "sharedInstance"), @"viewController") ?: value(value(send(objc_getClass("SBControlCenterCoordinator"), "sharedInstance"), @"embeddedDisplayControlCenterController"), @"viewController");
 	controllers(shared, found);
+	owners([shared view], found);
 	for (id controller in found) if ([controller isKindOfClass:NSClassFromString(cls)]) [result addObject:controller];
 	return result;
 }
@@ -181,7 +186,7 @@ static NSArray *modulesOnDisk(void) {
 			NSSet *none = [NSSet set], *families = [NSSet setWithObjects:@1, @2, nil];
 			module = (__bridge_transfer id)((void *(*)(void *, SEL, id, id, id, id, id, id, unsigned long long, id))objc_msgSend)(raw, init, identifier, families, none, none, nil, nil, 0, url);
 		}
-		REPORT(@"   %@ %@ -> %@", url.lastPathComponent, identifier, module);
+		if ([wanted containsObject:identifier]) REPORT(@"   %@ %@ -> %@", url.lastPathComponent, identifier, [module class]);
 		if (module && [wanted containsObject:identifier]) [found addObject:module];
 	}
 	unsigned count = 0;
@@ -222,12 +227,31 @@ static void letModulesThrough(void) {
 	}
 }
 
+// the simulator saved an empty layout when it started without modules
+static void forgetLayout(void) {
+	NSFileManager *files = NSFileManager.defaultManager;
+	NSString *library = [NSHomeDirectory() stringByAppendingPathComponent:@"Library"];
+	if (![library containsString:@"CoreSimulator/Devices/"]) { REPORT(@"FAIL not in a simulator's folder: %@", library); return; }
+	for (NSString *name in [files subpathsAtPath:library]) {
+		NSString *path = [library stringByAppendingPathComponent:name], *last = name.lastPathComponent;
+		BOOL folder = NO;
+		if (![files fileExistsAtPath:path isDirectory:&folder] || folder) continue;
+		if (![name containsString:@"ControlCenter/"] && ![last containsString:@"ControlCenter"] && ![name hasPrefix:@"SpringBoard/"]) continue;
+		BOOL layout = [name containsString:@"ControlCenter/"] || ([last containsString:@"ControlCenter"] && [last hasSuffix:@".plist"] && ![name containsString:@"Preferences/"]);
+		REPORT(@"file %@ %@%@", name, [files attributesOfItemAtPath:path error:nil][NSFileSize], layout ? @", removed" : @"");
+		if (!layout) continue;
+		REPORT(@"%@", [NSDictionary dictionaryWithContentsOfFile:path]);
+		[files removeItemAtPath:path error:nil];
+	}
+}
+
 static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@\n%@", e.reason, [e.callStackSymbols componentsJoinedByString:@"\n"]); }
 
 __attribute__((constructor)) static void load(void) {
 	NSSetUncaughtExceptionHandler(uncaught);
 	dlopen("/System/Library/PrivateFrameworks/ControlCenterServices.framework/ControlCenterServices", RTLD_NOW);
 	letModulesThrough();
+	forgetLayout();
 	if (!dlopen(DIR "/Sonitus.dylib", RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ after(0, ^{ start(); }); });
 }
