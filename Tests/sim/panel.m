@@ -86,7 +86,7 @@ static void later(double seconds, dispatch_block_t block) { dispatch_after(dispa
 	if ([page isEqualToString:@"main"]) {
 		CHECK(enabled.on, @"enabled at first");
 		CHECK([shown() isEqual:@"WH-1000XM3"], @"headphones row shows %@", shown());
-		for (NSString *name in @[ @"GitHub", @"Twitter", @"Buy me a coffee" ]) {
+		for (NSString *name in @[ @"GitHub", @"Get help", @"Twitter", @"Buy me a coffee" ]) {
 			UITableViewCell *cell = cellOf(root, named(root, name));
 			CHECK([cell isKindOfClass:NSClassFromString(@"SPBRowCell")] && cell.accessoryView, @"%@ row, text %@", name, cell.detailTextLabel.text);
 		}
