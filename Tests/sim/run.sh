@@ -15,7 +15,7 @@ if [ "$1" = probe ]; then
 	exit
 fi
 if [ "$1" = e2e ]; then
-	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|#ExternalAccessory'
+	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|ExternalAccessory|EAAccessoryManager'
 	exit
 fi
 

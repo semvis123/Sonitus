@@ -18,6 +18,9 @@ static NSString *const kTransparency = @"AVOutputDeviceBluetoothListeningModeAud
 
 static NSString *protocolName;
 static NSInputStream *headphonesEnd;
+static BOOL slowHeadphones;   // no room for a command until the headphones have read what is already there
+static const uint8_t kFiller = 0xff;
+static int fillerBytes;
 
 // ---- fake headphones ----
 static id fakeName(id self, SEL _cmd) { return objc_getAssociatedObject(self, "name"); }
@@ -33,10 +36,14 @@ static id connectedAccessories(id self, SEL _cmd) { hookRanOnMainThread = NSThre
 
 static id sessionInit(id self, SEL _cmd, EAAccessory *accessory, NSString *protocol) {
 	CFReadStreamRef r1, r2; CFWriteStreamRef w1, w2;
-	CFStreamCreateBoundPair(NULL, &r1, &w1, 4096);   // tweak -> headphones
+	CFStreamCreateBoundPair(NULL, &r1, &w1, slowHeadphones ? 64 : 4096);   // tweak -> headphones
 	CFStreamCreateBoundPair(NULL, &r2, &w2, 4096);   // headphones -> tweak
 	headphonesEnd = (__bridge_transfer NSInputStream *)r1;
 	[headphonesEnd open];
+	if (slowHeadphones) {
+		CFWriteStreamOpen(w1);
+		for (fillerBytes = 0; CFWriteStreamCanAcceptBytes(w1); fillerBytes++) CFWriteStreamWrite(w1, &kFiller, 1);
+	}
 	objc_setAssociatedObject(self, "out", (__bridge_transfer id)w1, OBJC_ASSOCIATION_RETAIN);
 	objc_setAssociatedObject(self, "in", (__bridge_transfer id)r2, OBJC_ASSOCIATION_RETAIN);
 	objc_setAssociatedObject(self, "keep", (__bridge_transfer id)w2, OBJC_ASSOCIATION_RETAIN);
@@ -77,16 +84,19 @@ static void connectFakeAccessory(void) {
 	method_setImplementation(class_getInstanceMethod(es, @selector(outputStream)), (IMP)sessionOut);
 }
 
+// everything that arrives, including what follows shortly after the first bytes
 static NSString *received(NSTimeInterval timeout) {
 	NSMutableString *hex = [NSMutableString string];
 	NSDate *end = [NSDate dateWithTimeIntervalSinceNow:timeout];
-	while (end.timeIntervalSinceNow > 0 && !hex.length) {
-		[[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+	BOOL started = NO;
+	while (end.timeIntervalSinceNow > 0) {
+		[[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
 		while (headphonesEnd.hasBytesAvailable) {
 			uint8_t buf[64]; NSInteger n = [headphonesEnd read:buf maxLength:sizeof(buf)];
 			if (n <= 0) break;
-			for (NSInteger i = 0; i < n; i++) [hex appendFormat:@"%02x", buf[i]];
+			for (NSInteger i = 0; i < n; i++) if (buf[i] != kFiller) [hex appendFormat:@"%02x", buf[i]];
 		}
+		if (hex.length && !started) { started = YES; end = [NSDate dateWithTimeIntervalSinceNow:0.15]; }
 	}
 	return hex;
 }
@@ -95,7 +105,13 @@ static id send(id target, const char *sel) {
 	SEL s = sel_registerName(sel);
 	return [target respondsToSelector:s] ? ((id (*)(id, SEL))objc_msgSend)(target, s) : nil;
 }
-static id sendWith(id target, const char *sel, id arg) { return ((id (*)(id, SEL, id))objc_msgSend)(target, sel_registerName(sel), arg); }
+// [[cls alloc] init...] with the ownership rules of init, which can return another object or nil
+static id create(const char *cls, const char *init, id a, id b) {
+	Class c = objc_getClass(cls);
+	if (![c instancesRespondToSelector:sel_registerName(init)]) { NSLog(@"-[%s %s] does not exist", cls, init); return nil; }
+	void *raw = (__bridge_retained void *)[c alloc];
+	return (__bridge_transfer id)((void *(*)(void *, SEL, void *, void *))objc_msgSend)(raw, sel_registerName(init), (__bridge void *)a, (__bridge void *)b);
+}
 
 // ---- the system's route controller, with our headphones as the current output ----
 static id fakeRoute, fakeAsset;
@@ -108,25 +124,30 @@ static id routeController(AVOutputDevice *avDevice) {
 		@"/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls" ]) {
 		if (!dlopen(path.UTF8String, RTLD_NOW)) NSLog(@"could not load %@: %s", path, dlerror());
 	}
-	Class mrClass = objc_getClass("MRAVConcreteOutputDevice");
-	SEL withContext = sel_registerName("initWithAVOutputDevice:outputContext:"), withoutContext = sel_registerName("initWithAVOutputDevice:");
+	const char *cls = "MRAVConcreteOutputDevice";
+	Class mrClass = objc_getClass(cls);
 	id mrDevice = nil;
-	if ([mrClass instancesRespondToSelector:withContext]) {   // newer iOS insists on a context
+	if ([mrClass instancesRespondToSelector:sel_registerName("initWithAVOutputDevice:outputContext:")]) {   // newer iOS insists on a context
 		id context = nil;
 		for (NSString *shared in @[ @"sharedSystemAudioContext", @"outputContext", @"auxiliaryOutputContext", @"sharedAudioPresentationOutputContext", @"iTunesAudioContext" ]) {
-			if ((context = send(objc_getClass("AVOutputContext"), shared.UTF8String))) { NSLog(@"using -[AVOutputContext %@]", shared); break; }
+			if ((context = send(objc_getClass("AVOutputContext"), shared.UTF8String))) { NSLog(@"using +[AVOutputContext %@]", shared); break; }
 		}
 		if (!context) CFBridgingRetain(context = subclassInstance("AVOutputContext", @{}));
-		mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([mrClass alloc], withContext, avDevice, context);
-	} else if ([mrClass instancesRespondToSelector:withoutContext]) {
-		mrDevice = ((id (*)(id, SEL, id))objc_msgSend)([mrClass alloc], withoutContext, avDevice);
+		mrDevice = create(cls, "initWithAVOutputDevice:outputContext:", avDevice, context);
 	} else {
+		for (NSString *init in @[ @"initWithAVOutputDevice:", @"initWithAVOutputDevice:sourceInfo:" ]) {
+			if (!mrDevice && [mrClass instancesRespondToSelector:NSSelectorFromString(init)]) mrDevice = create(cls, init.UTF8String, avDevice, nil);
+		}
+	}
+	if (!mrDevice) {
 		unsigned count = 0;
 		Method *methods = class_copyMethodList(mrClass, &count);
-		for (unsigned i = 0; i < count; i++) if (strstr(sel_getName(method_getName(methods[i])), "init")) NSLog(@"MRAVConcreteOutputDevice has %s", sel_getName(method_getName(methods[i])));
+		for (unsigned i = 0; i < count; i++) if (strstr(sel_getName(method_getName(methods[i])), "init")) NSLog(@"%s has %s", cls, sel_getName(method_getName(methods[i])));
+		return nil;
 	}
-	fakeRoute = sendWith([objc_getClass("MPAVOutputDeviceRoute") alloc], "initWithOutputDevices:", mrDevice ? @[ mrDevice ] : @[]);
-	fakeAsset = sendWith([objc_getClass("MRUOutputDeviceAsset") alloc], "initWithOutputDeviceRoute:", fakeRoute);
+	fakeRoute = create("MPAVOutputDeviceRoute", "initWithOutputDevices:", @[ mrDevice ], nil);
+	fakeAsset = create("MRUOutputDeviceAsset", "initWithOutputDeviceRoute:", fakeRoute, nil);
+	NSLog(@"device %@, route %@, asset %@", mrDevice, fakeRoute, fakeAsset);
 
 	Class c = objc_allocateClassPair(objc_getClass("MRUSystemOutputDeviceRouteController"), "FakeRouteController", 0);
 	for (NSString *sel in @[ @"primaryOutputDeviceRoute", @"systemOutputDeviceRoute" ]) class_addMethod(c, NSSelectorFromString(sel), (IMP)currentRoute, "@@:");

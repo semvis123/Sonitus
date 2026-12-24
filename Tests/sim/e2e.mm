@@ -36,27 +36,40 @@ int main(int argc, char **argv) {
 			{ @"com.bose.bmap",  kTransparency, @"^0106020103$" },
 			{ @"com.bose.bmap2", kNC,           @"^010502020001$" },
 			{ @"jp.co.sony.songpal.mdr.link",  kNC,           @"^3e0c0[01]000000086802110202010000..3c$" },
-			{ @"jp.co.sony.songpal.mdr.link",  kNormal,       @"^3e0c0[01]0000000868020002.*3c$" },
-			{ @"jp.co.sony.songpal.mdr.link2", kTransparency, @"^3e0c0[01]00000008681501010102.*3c$" },
+			{ @"jp.co.sony.songpal.mdr.link",  kNormal,       @"^3e0c0[01]000000086802000200010014..3c$" },
+			{ @"jp.co.sony.songpal.mdr.link2", kTransparency, @"^3e0c0[01]000000086815010101020014..3c$" },
 		};
-		for (BOOL background = NO, done = NO; !done; done = background, background = YES) {
+		const int rounds = 8;
+		for (int variant = 0; variant < 4; variant++) {
+			BOOL background = variant & 1;
+			slowHeadphones = variant & 2;
 			for (auto &c : cases) {
 				protocolName = c.protocol;
-				__block BOOL accepted = NO;
-				if (background) {
-					dispatch_semaphore_t done = dispatch_semaphore_create(0);
-					dispatch_async(dispatch_queue_create("caller", NULL), ^{ accepted = [ours setCurrentBluetoothListeningMode:c.mode error:nil]; dispatch_semaphore_signal(done); });
-					dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
-				} else {
-					accepted = [ours setCurrentBluetoothListeningMode:c.mode error:nil];
+				NSCountedSet *arrived = [NSCountedSet set];
+				BOOL good = YES;
+				int tries = slowHeadphones ? 1 : rounds;
+				for (int i = 0; i < tries; i++) {
+					__block BOOL accepted = NO;
+					if (background) {
+						dispatch_semaphore_t called = dispatch_semaphore_create(0);
+						dispatch_async(dispatch_queue_create("caller", NULL), ^{ accepted = [ours setCurrentBluetoothListeningMode:c.mode error:nil]; dispatch_semaphore_signal(called); });
+						dispatch_semaphore_wait(called, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+					} else {
+						accepted = [ours setCurrentBluetoothListeningMode:c.mode error:nil];
+					}
+					NSString *hex = received(2);
+					good = good && accepted && [hex rangeOfString:c.match options:NSRegularExpressionSearch].location != NSNotFound && [[ours currentBluetoothListeningMode] isEqual:c.mode];
+					[arrived addObject:hex.length ? hex : @"nothing arrived"];
+					closeSession();
 				}
-				NSString *hex = received(3);
-				BOOL match = [hex rangeOfString:c.match options:NSRegularExpressionSearch].location != NSNotFound;
-				EXPECT(accepted && match, @"%@ caller, %@, %@ -> %@", background ? @"background" : @"main", c.protocol, [c.mode substringFromIndex:35], hex.length ? hex : @"nothing arrived");
-				EXPECT([[ours currentBluetoothListeningMode] isEqual:c.mode], @"  current mode follows");
-				closeSession();
+				NSMutableArray *summary = [NSMutableArray array];
+				for (NSString *hex in arrived) [summary addObject:[NSString stringWithFormat:@"%lux %@", (unsigned long)[arrived countForObject:hex], hex]];
+				EXPECT(good, @"%@ caller, %@, %@, %@ -> %@", background ? @"background" : @"main", slowHeadphones ? @"slow headphones" : @"ready headphones",
+					c.protocol, [c.mode substringFromIndex:36], [summary componentsJoinedByString:@", "]);
 			}
 		}
+		EXPECT(fillerBytes > 0, @"slow headphones really were busy (%d bytes)", fillerBytes);
+		slowHeadphones = NO;
 
 		// The code behind Control Center's noise control button
 		@try {
@@ -69,7 +82,7 @@ int main(int argc, char **argv) {
 				printf("--    this iOS has no separate noise control class, its volume screen is tested by the app\n%d failure(s)\n", failures);
 				return failures ? 1 : 0;
 			}
-			id controller = sendWith([objc_getClass("MRUListeningModeController") alloc], "initWithOutputDeviceRouteController:", route);
+			id controller = create("MRUListeningModeController", "initWithOutputDeviceRouteController:", route, nil);
 			[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
 			NSArray *offered = send(controller, "availablePrimaryListeningModes");
 			EXPECT([[NSSet setWithArray:offered ?: @[]] isEqual:([NSSet setWithObjects:kNormal, kNC, kTransparency, nil])], @"Control Center offers all three modes: %@", [offered componentsJoinedByString:@", "]);
@@ -81,7 +94,7 @@ int main(int argc, char **argv) {
 				((void (*)(id, SEL, id, id))objc_msgSend)(controller, sel_registerName("setPrimaryListeningMode:completion:"), c.mode, ^{});
 				NSString *hex = received(4);
 				EXPECT([hex rangeOfString:c.match options:NSRegularExpressionSearch].location != NSNotFound, @"Control Center switches to %@ -> %@ (called on the %@ thread)",
-					[c.mode substringFromIndex:35], hex.length ? hex : @"nothing arrived", hookRanOnMainThread ? @"main" : @"background");
+					[c.mode substringFromIndex:36], hex.length ? hex : @"nothing arrived", hookRanOnMainThread ? @"main" : @"background");
 				closeSession();
 			}
 		} @catch (NSException *e) { EXPECT(NO, @"Control Center code threw %@", e.reason); }

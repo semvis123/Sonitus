@@ -26,16 +26,17 @@ static void labels(UIView *view, NSMutableArray *found) {
 	protocolName = @"jp.co.sony.songpal.mdr.link";
 	connectFakeAccessory();
 	id route = routeController(device(@"WH-1000XM3")), audioController = nil;
-	id background = [objc_getClass("MRUVolumeBackgroundViewController") alloc], volume = [objc_getClass("MRUVolumeViewController") alloc];
-	if (Class c = objc_getClass("MRUAudioModuleController")) {
-		audioController = sendWith([c alloc], "initWithOutputDeviceRouteController:", route);
-		self.background = sendWith(background, "initWithAudioModuleController:", audioController);
-		self.volume = sendWith(volume, "initWithAudioModuleController:", audioController);
+	if (objc_getClass("MRUAudioModuleController")) {
+		audioController = create("MRUAudioModuleController", "initWithOutputDeviceRouteController:", route, nil);
+		self.background = create("MRUVolumeBackgroundViewController", "initWithAudioModuleController:", audioController, nil);
+		self.volume = create("MRUVolumeViewController", "initWithAudioModuleController:", audioController, nil);
 	} else {   // iOS 15
-		self.background = sendWith(background, "initWithOutputDeviceRouteController:", route);
-		self.volume = sendWith(volume, "initWithVolumeController:", [objc_getClass("MRUSystemVolumeController") new]);
+		self.background = create("MRUVolumeBackgroundViewController", "initWithOutputDeviceRouteController:", route, nil);
+		self.volume = create("MRUVolumeViewController", "initWithVolumeController:", [objc_getClass("MRUSystemVolumeController") new], nil);
 	}
 	REPORT(@"audio %@, background %@, volume %@", audioController, self.background, self.volume);
+
+	if (!self.background || !self.volume) { REPORT(@"FAIL Apple's volume screen could not be created"); return YES; }
 
 	self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
 	self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -106,8 +107,8 @@ static void labels(UIView *view, NSMutableArray *found) {
 		if (index >= choices.count) { REPORT(@"done"); return; }
 		[self tap:choices[index] name:step];
 		NSString *hex = received(4);
-		NSString *match = [step isEqual:@"Transparency"] ? @"^3e0c0[01]0000000868021102.*3c$" : @"^3e0c0[01]000000086802110202010000..3c$";
-		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ to the headphones", step, hex.length ? hex : @"nothing");
+		NSString *match = [step isEqual:@"Transparency"] ? @"^3e0c0[01]000000086802110200010014..3c$" : @"^3e0c0[01]000000086802110202010000..3c$";
+		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ to the headphones, called on the %@ thread", step, hex.length ? hex : @"nothing", hookRanOnMainThread ? @"main" : @"background");
 		[self describe:button as:@"after choosing"];
 		REPORT(@"done");
 	}];
