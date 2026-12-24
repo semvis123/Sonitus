@@ -55,6 +55,8 @@
 				<key>pointSize</key>
 				<integer>14</integer>
 			</dict>
+			<key>PostNotification</key>
+			<string>com.semvis.sonituspreferences/ReloadPrefs</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -69,6 +71,8 @@
 			<string>Focus on voice</string>
 			<key>cellClass</key>
 			<string>SPBSwitchCell</string>
+			<key>PostNotification</key>
+			<string>com.semvis.sonituspreferences/ReloadPrefs</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -117,6 +121,8 @@
 				<key>pointSize</key>
 				<integer>14</integer>
 			</dict>
+			<key>PostNotification</key>
+			<string>com.semvis.sonituspreferences/ReloadPrefs</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -131,6 +137,8 @@
 			<string>Focus on voice</string>
 			<key>cellClass</key>
 			<string>SPBSwitchCell</string>
+			<key>PostNotification</key>
+			<string>com.semvis.sonituspreferences/ReloadPrefs</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -153,6 +161,8 @@
 			<string>Wind reduction</string>
 			<key>cellClass</key>
 			<string>SPBSwitchCell</string>
+			<key>PostNotification</key>
+			<string>com.semvis.sonituspreferences/ReloadPrefs</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -167,6 +177,8 @@
 			<string>WF-1000XM5 mode</string>
 			<key>cellClass</key>
 			<string>SPBSwitchCell</string>
+			<key>PostNotification</key>
+			<string>com.semvis.sonituspreferences/ReloadPrefs</string>
 		</dict>
 		<dict>
 			<key>cell</key>

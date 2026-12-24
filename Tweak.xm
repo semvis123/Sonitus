@@ -71,6 +71,9 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 		@"SonyASMValue": @20,
 		@"SonyFocusOnVoiceASM": @NO
 	}];
+	[preferences registerPreferenceChangeBlock:^{
+		[[SonyController sharedInstance] applyPreferences:preferences];
+	}];
 
 	// AVOutputDevice moved from AVFoundation to AVFCore (iOS 15) and AVRouting (iOS 26), AVFoundation pulls
 	// it in on all of them. Without this the hooks silently don't install if it isn't loaded yet.

@@ -1,5 +1,13 @@
 #import "Sony.h"
 
+// the last change, which can come from any thread
+@interface SonyController ()
+@property (strong) NSString *lastListeningMode;
+@property (strong) NSString *lastHeadphonesName;
+@property (strong) EAAccessory *lastAccessory;
+@property BOOL lastV2;
+@end
+
 @implementation SonyController {
 	bool focusOnVoiceNC;
 	bool focusOnVoiceASM;
@@ -8,6 +16,7 @@
 	char NCValue;
 	char ASMValue;
 	dispatch_source_t closeSessionTimer;
+	int preferenceChanges;
 }
 
 +(SonyController *)sharedInstance {
@@ -20,6 +29,11 @@
 }
 
 -(void)setCurrentBluetoothListeningMode:(NSString *)listeningMode forAccessory:(EAAccessory *)accessory v2: (BOOL)v2 withPreferences:(HBPreferences *)preferences {
+	self.lastListeningMode = listeningMode;
+	self.lastHeadphonesName = [preferences objectForKey:@"HeadphonesName"];
+	self.lastAccessory = accessory;
+	self.lastV2 = v2;
+
 	pingPong = pingPong && [[SessionController sharedController] sessionIsOpen]? 0x00: 0x01;
 
 	[[SessionController sharedController] setupControllerForAccessory:accessory withProtocolString: v2 ? @"jp.co.sony.songpal.mdr.link2": @"jp.co.sony.songpal.mdr.link"];
@@ -84,6 +98,18 @@
 			});
 			dispatch_resume(closeSessionTimer);
 		}
+	});
+}
+
+// Sends the current mode again with the new settings. Called on the main queue for every step of a slider, only the last one counts.
+-(void)applyPreferences:(HBPreferences *)preferences {
+	int change = ++preferenceChanges;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+		if (change != preferenceChanges || !self.lastAccessory.connected || [self.lastListeningMode isEqual:@"AVOutputDeviceBluetoothListeningModeNormal"]
+			|| ![preferences boolForKey:@"Enabled"] || ![self.lastHeadphonesName isEqual:[preferences objectForKey:@"HeadphonesName"]]) {
+			return;
+		}
+		[self setCurrentBluetoothListeningMode:self.lastListeningMode forAccessory:self.lastAccessory v2:self.lastV2 withPreferences:preferences];
 	});
 }
 
