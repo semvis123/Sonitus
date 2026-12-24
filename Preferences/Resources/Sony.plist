@@ -19,10 +19,10 @@
 			<string>PSTitleValueCell</string>
 			<key>id</key>
 			<string>SonyNCValueText</string>
-			<key>get</key>
-			<string>levelText:</string>
 			<key>label</key>
 			<string>Ambient sound</string>
+			<key>cellClass</key>
+			<string>SPBRowCell</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -47,8 +47,6 @@
 				<string>speaker.slash.fill</string>
 				<key>pointSize</key>
 				<integer>14</integer>
-				<key>tintColor</key>
-				<string>#8E8E93</string>
 			</dict>
 			<key>rightImageSystem</key>
 			<dict>
@@ -56,8 +54,6 @@
 				<string>speaker.2.fill</string>
 				<key>pointSize</key>
 				<integer>14</integer>
-				<key>tintColor</key>
-				<string>#8E8E93</string>
 			</dict>
 		</dict>
 		<dict>
@@ -71,6 +67,8 @@
 			<false/>
 			<key>label</key>
 			<string>Focus on voice</string>
+			<key>cellClass</key>
+			<string>SPBSwitchCell</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -83,10 +81,10 @@
 			<string>PSTitleValueCell</string>
 			<key>id</key>
 			<string>SonyASMValueText</string>
-			<key>get</key>
-			<string>levelText:</string>
 			<key>label</key>
 			<string>Ambient sound</string>
+			<key>cellClass</key>
+			<string>SPBRowCell</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -111,8 +109,6 @@
 				<string>speaker.slash.fill</string>
 				<key>pointSize</key>
 				<integer>14</integer>
-				<key>tintColor</key>
-				<string>#8E8E93</string>
 			</dict>
 			<key>rightImageSystem</key>
 			<dict>
@@ -120,8 +116,6 @@
 				<string>speaker.2.fill</string>
 				<key>pointSize</key>
 				<integer>14</integer>
-				<key>tintColor</key>
-				<string>#8E8E93</string>
 			</dict>
 		</dict>
 		<dict>
@@ -135,6 +129,8 @@
 			<false/>
 			<key>label</key>
 			<string>Focus on voice</string>
+			<key>cellClass</key>
+			<string>SPBSwitchCell</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -155,6 +151,8 @@
 			<true/>
 			<key>label</key>
 			<string>Wind reduction</string>
+			<key>cellClass</key>
+			<string>SPBSwitchCell</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -167,6 +165,8 @@
 			<false/>
 			<key>label</key>
 			<string>WF-1000XM5 mode</string>
+			<key>cellClass</key>
+			<string>SPBSwitchCell</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -179,6 +179,8 @@
 			<string>reset:</string>
 			<key>label</key>
 			<string>Reset Sony options</string>
+			<key>cellClass</key>
+			<string>HBTintedTableCell</string>
 		</dict>
 	</array>
 </dict>

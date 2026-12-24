@@ -1,5 +1,4 @@
 #import "SPBListController.h"
-#import <Preferences/PSControlTableCell.h>
 
 @implementation SPBListController
 
@@ -66,13 +65,11 @@
 	return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-	UITableViewCell *cell = [super tableView:tableView cellForRowAtIndexPath:indexPath];
-	// Cephei's tint does not reach the switches on every iOS version
-	if ([cell isKindOfClass:[PSControlTableCell class]] && [((PSControlTableCell *)cell).control isKindOfClass:[UISwitch class]]) {
-		((UISwitch *)((PSControlTableCell *)cell).control).onTintColor = SPBTintColor;
-	}
-	return cell;
+// Reloading the row instead makes the page lose its header on iOS 26
+- (void)setDetailText:(NSString *)text forID:(NSString *)identifier {
+	PSSpecifier *specifier = [self specifierForID:identifier];
+	[specifier setProperty:text forKey:@"detailText"];
+	[[self cachedCellForSpecifier:specifier] refreshCellContentsWithSpecifier:specifier];
 }
 
 @end
@@ -89,11 +86,22 @@
 
 	NSString *symbol = specifier.properties[@"accessorySymbol"];
 	BOOL chosen = [symbol isEqualToString:@"checkmark"];
-	UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithPointSize:chosen ? 17 : 12 weight:UIImageSymbolWeightSemibold];
+	UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithPointSize:chosen ? 17 : 13 weight:UIImageSymbolWeightSemibold];
 	UIImageView *accessory = [[UIImageView alloc] initWithImage:symbol ? [UIImage systemImageNamed:symbol withConfiguration:configuration] : nil];
 	accessory.tintColor = chosen ? SPBTintColor : [UIColor tertiaryLabelColor];
-	self.accessoryView = accessory;
-	self.accessibilityTraits = chosen ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
+	// an empty one keeps Apple's arrow away
+	self.accessoryView = specifier.cellType == PSLinkCell ? accessory : nil;
+	UIAccessibilityTraits traits = self.accessibilityTraits;
+	self.accessibilityTraits = chosen ? traits | UIAccessibilityTraitSelected : traits & ~UIAccessibilityTraitSelected;
+}
+
+@end
+
+@implementation SPBSwitchCell
+
+- (void)refreshCellContentsWithSpecifier:(PSSpecifier *)specifier {
+	[super refreshCellContentsWithSpecifier:specifier];
+	((UISwitch *)self.control).onTintColor = SPBTintColor;
 }
 
 @end

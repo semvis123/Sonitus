@@ -10,16 +10,18 @@
 - (NSArray *)specifiers {
 	if (!_specifiers) {
 		_specifiers = [self loadSpecifiersFromPlistName:@"Sony" target:self];
+		[self showLevelOf:[self specifierForID:@"SonyNCValue"]];
+		[self showLevelOf:[self specifierForID:@"SonyASMValue"]];
 	}
 
 	return _specifiers;
 }
 
-// the text above a slider, whose identifier is the slider's key followed by "Text"
-- (NSString *)levelText:(PSSpecifier *)specifier {
-	PSSpecifier *slider = [self specifierForID:[specifier.identifier stringByReplacingOccurrencesOfString:@"Text" withString:@""]];
+// in the row above the slider
+- (void)showLevelOf:(PSSpecifier *)slider {
 	NSInteger level = [[self readPreferenceValue:slider] integerValue];
-	return level <= 0 ? @"None" : level >= 20 ? @"Maximum" : [NSString stringWithFormat:@"%ld", (long)level];
+	NSString *text = level <= 0 ? @"None" : level >= 20 ? @"Maximum" : [NSString stringWithFormat:@"%ld", (long)level];
+	[self setDetailText:text forID:[slider.identifier stringByAppendingString:@"Text"]];
 }
 
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
@@ -34,8 +36,7 @@
 		return;
 	}
 	[super setPreferenceValue:level specifier:specifier];
-	PSSpecifier *text = [self specifierForID:[specifier.identifier stringByAppendingString:@"Text"]];
-	[self cachedCellForSpecifier:text].detailTextLabel.text = [self levelText:text];
+	[self showLevelOf:specifier];
 
 	_feedback = _feedback ?: [[UISelectionFeedbackGenerator alloc] init];
 	[_feedback selectionChanged];
@@ -45,7 +46,7 @@
 	UITableViewCell *cell = [super tableView:tableView cellForRowAtIndexPath:indexPath];
 	// a slider belongs to the text above it, no line between them
 	if ([self specifierAtIndexPath:indexPath].cellType == PSTitleValueCell) {
-		cell.separatorInset = UIEdgeInsetsMake(0, 10000, 0, -10000);
+		cell.separatorInset = UIEdgeInsetsMake(0, 0, 0, 10000);
 	}
 	return cell;
 }

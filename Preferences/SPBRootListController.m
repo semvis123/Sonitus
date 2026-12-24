@@ -23,26 +23,16 @@
 - (void)viewWillAppear:(BOOL)animated {
 	[super viewWillAppear:animated];
 	[self updateHeadphones];
-	[self reloadSpecifierID:@"HeadphonesList"];
 }
 
 - (void)updateHeadphones {
-	PSSpecifierCustom *specifier = (PSSpecifierCustom *)[self specifierForID:@"HeadphonesList"];
-	NSString *name = [self headphonesName:specifier];
-	[specifier setValues:@[ name ] titles:@[ name ]];
-}
-
-- (NSString *)headphonesName:(PSSpecifier *)specifier {
-	NSString *chosen = [self readPreferenceValue:specifier];
-	if (chosen.length) {
-		return chosen;
+	NSString *name = [self readPreferenceValue:[self specifierForID:@"HeadphonesList"]];
+	if (!name.length) {
+		NSArray *paired = [[[BluetoothManager sharedInstance] pairedDevices] valueForKey:@"name"];
+		// the tweak looks for these when nothing is chosen
+		name = [paired containsObject:@"WH-1000XM3"] ? @"WH-1000XM3" : paired.count ? @"Choose" : @"None paired";
 	}
-	NSArray *names = [[[BluetoothManager sharedInstance] pairedDevices] valueForKey:@"name"];
-	// what the tweak looks for when nothing is chosen
-	if ([names containsObject:@"WH-1000XM3"]) {
-		return @"WH-1000XM3";
-	}
-	return names.count ? @"Choose" : @"None paired";
+	[self setDetailText:name forID:@"HeadphonesList"];
 }
 
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
