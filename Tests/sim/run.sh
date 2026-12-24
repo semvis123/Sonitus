@@ -33,7 +33,7 @@ for step in $steps; do
 	sleep 14
 	xcrun simctl spawn "$udid" launchctl list | grep $id > /dev/null || { echo "FAIL $step: the app is not running any more"; status=1; }
 	xcrun simctl io "$udid" screenshot --type=jpeg "$out/$1-$step.jpg"
-	xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate "process == \"$app\" AND (eventMessage CONTAINS \"$tag\" OR eventMessage CONTAINS \"exception\")" | grep -oE "$tag .*|.*exception.*" | cut -c1-500 > step.txt
+	xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate "process == \"$app\" AND (eventMessage CONTAINS \"$tag\" OR eventMessage CONTAINS \"exception\" OR eventMessage BEGINSWITH \"trace:\")" | grep -oE "$tag .*|trace: .*|.*exception.*" | cut -c1-500 > step.txt
 	cat step.txt
 	grep -q "$tag FAIL" step.txt && status=1
 done

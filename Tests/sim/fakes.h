@@ -17,10 +17,42 @@ static NSString *const kNC = @"AVOutputDeviceBluetoothListeningModeActiveNoiseCa
 static NSString *const kTransparency = @"AVOutputDeviceBluetoothListeningModeAudioTransparency";
 
 static NSString *protocolName;
-static NSInputStream *headphonesEnd;
-static BOOL slowHeadphones;   // no room for a command until the headphones have read what is already there
-static const uint8_t kFiller = 0xff;
-static int fillerBytes;
+static NSMutableData *arrivedData;        // what the headphones received
+static BOOL slowHeadphones;               // ready for a command only some time after the connection opened
+static int hookCalls, spaceEvents;
+
+// The output stream of a connected accessory, with the behaviour NSStream documents: it tells its delegate on the
+// run loop it was scheduled in when it has space, and again after every write.
+@interface HeadphonesStream : NSObject
+@end
+@implementation HeadphonesStream { __weak id<NSStreamDelegate> _to; CFRunLoopRef _loop; BOOL _space, _closed; }
+- (void)setDelegate:(id<NSStreamDelegate>)delegate { _to = delegate; }
+- (id<NSStreamDelegate>)delegate { return _to; }
+- (void)scheduleInRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode { _loop = (CFRunLoopRef)CFRetain(loop.getCFRunLoop); }
+- (void)removeFromRunLoop:(NSRunLoop *)loop forMode:(NSRunLoopMode)mode { }
+- (void)open {
+	if (!slowHeadphones) { [self ready]; return; }
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_global_queue(0, 0), ^{ [self ready]; });
+}
+- (void)ready {
+	@synchronized (self) { _space = !_closed; }
+	if (!_loop) return;
+	CFRunLoopPerformBlock(_loop, kCFRunLoopDefaultMode, ^{
+		if (self->_closed) return;
+		spaceEvents++;
+		[self->_to stream:(NSStream *)self handleEvent:NSStreamEventHasSpaceAvailable];
+	});
+	CFRunLoopWakeUp(_loop);
+}
+- (void)close { @synchronized (self) { _closed = YES; _space = NO; } }
+- (NSStreamStatus)streamStatus { return _closed ? NSStreamStatusClosed : NSStreamStatusOpen; }
+- (BOOL)hasSpaceAvailable { @synchronized (self) { return _space; } }
+- (NSInteger)write:(const uint8_t *)bytes maxLength:(NSUInteger)length {
+	@synchronized (arrivedData) { [arrivedData appendBytes:bytes length:length]; }
+	[self ready];
+	return length;
+}
+@end
 
 // ---- fake headphones ----
 static id fakeName(id self, SEL _cmd) { return objc_getAssociatedObject(self, "name"); }
@@ -32,21 +64,12 @@ static void noDealloc(id self, SEL _cmd) {}
 
 static id fakeAccessory;
 static BOOL hookRanOnMainThread;
-static id connectedAccessories(id self, SEL _cmd) { hookRanOnMainThread = NSThread.isMainThread; return @[ fakeAccessory ]; }
+static id connectedAccessories(id self, SEL _cmd) { hookCalls++; hookRanOnMainThread = NSThread.isMainThread; return @[ fakeAccessory ]; }
 
 static id sessionInit(id self, SEL _cmd, EAAccessory *accessory, NSString *protocol) {
-	CFReadStreamRef r1, r2; CFWriteStreamRef w1, w2;
-	CFStreamCreateBoundPair(NULL, &r1, &w1, slowHeadphones ? 64 : 4096);   // tweak -> headphones
-	CFStreamCreateBoundPair(NULL, &r2, &w2, 4096);   // headphones -> tweak
-	headphonesEnd = (__bridge_transfer NSInputStream *)r1;
-	[headphonesEnd open];
-	if (slowHeadphones) {
-		CFWriteStreamOpen(w1);
-		for (fillerBytes = 0; CFWriteStreamCanAcceptBytes(w1); fillerBytes++) CFWriteStreamWrite(w1, &kFiller, 1);
-	}
-	objc_setAssociatedObject(self, "out", (__bridge_transfer id)w1, OBJC_ASSOCIATION_RETAIN);
-	objc_setAssociatedObject(self, "in", (__bridge_transfer id)r2, OBJC_ASSOCIATION_RETAIN);
-	objc_setAssociatedObject(self, "keep", (__bridge_transfer id)w2, OBJC_ASSOCIATION_RETAIN);
+	arrivedData = [NSMutableData data];
+	objc_setAssociatedObject(self, "out", [HeadphonesStream new], OBJC_ASSOCIATION_RETAIN);
+	objc_setAssociatedObject(self, "in", [NSInputStream inputStreamWithData:[NSData data]], OBJC_ASSOCIATION_RETAIN);
 	return self;
 }
 static id sessionIn(id self, SEL _cmd) { return objc_getAssociatedObject(self, "in"); }
@@ -94,15 +117,19 @@ static AVOutputDevice *device(NSString *name) {
 	return d;
 }
 
-static int spaceEvents;
-static void (*originalHandleEvent)(id, SEL, NSStream *, NSStreamEvent);
-static void handleEvent(id self, SEL _cmd, NSStream *stream, NSStreamEvent event) {
-	if (event == NSStreamEventHasSpaceAvailable) spaceEvents++;
-	originalHandleEvent(self, _cmd, stream, event);
+// follows a mode change through Apple's layers down to the hook
+static void trace(const char *cls, const char *sel) {
+	Method m = class_getInstanceMethod(objc_getClass(cls), sel_registerName(sel));
+	if (!m) { NSLog(@"trace: no -[%s %s]", cls, sel); return; }
+	BOOL (*original)(id, SEL, id, id *) = (BOOL (*)(id, SEL, id, id *))method_getImplementation(m);
+	class_replaceMethod(objc_getClass(cls), sel_registerName(sel), imp_implementationWithBlock(^BOOL(id me, id mode, id *error) {
+		BOOL done = original(me, sel_registerName(sel), mode, error);
+		NSLog(@"trace: -[%s %s] %@ -> %d", cls, sel, mode, done);
+		return done;
+	}), method_getTypeEncoding(m));
 }
 
 static void connectFakeAccessory(void) {
-	if (Method m = class_getInstanceMethod(objc_getClass("SessionController"), @selector(stream:handleEvent:))) *(IMP *)&originalHandleEvent = method_setImplementation(m, (IMP)handleEvent);
 	fakeAccessory = subclassInstance("EAAccessory", @{ @"macAddress": IMPV(fakeMac), @"protocolStrings": IMPV(fakeProtocols), @"setDelegate:": IMPV(ignoreSetter) });
 	CFBridgingRetain(fakeAccessory);
 	method_setImplementation(class_getInstanceMethod(objc_getClass("EAAccessoryManager"), @selector(connectedAccessories)), (IMP)connectedAccessories);
@@ -114,18 +141,16 @@ static void connectFakeAccessory(void) {
 
 // everything that arrives, including what follows shortly after the first bytes
 static NSString *received(NSTimeInterval timeout) {
-	NSMutableString *hex = [NSMutableString string];
 	NSDate *end = [NSDate dateWithTimeIntervalSinceNow:timeout];
 	BOOL started = NO;
+	NSData *data = nil;
 	while (end.timeIntervalSinceNow > 0) {
 		[[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-		while (headphonesEnd.hasBytesAvailable) {
-			uint8_t buf[64]; NSInteger n = [headphonesEnd read:buf maxLength:sizeof(buf)];
-			if (n <= 0) break;
-			for (NSInteger i = 0; i < n; i++) if (buf[i] != kFiller) [hex appendFormat:@"%02x", buf[i]];
-		}
-		if (hex.length && !started) { started = YES; end = [NSDate dateWithTimeIntervalSinceNow:0.15]; }
+		@synchronized (arrivedData) { data = [arrivedData copy]; }
+		if (data.length && !started) { started = YES; end = [NSDate dateWithTimeIntervalSinceNow:0.15]; }
 	}
+	NSMutableString *hex = [NSMutableString string];
+	for (NSUInteger i = 0; i < data.length; i++) [hex appendFormat:@"%02x", ((const uint8_t *)data.bytes)[i]];
 	return hex;
 }
 
@@ -181,6 +206,8 @@ static id routeController(AVOutputDevice *avDevice) {
 	}
 	fakeRoute = create("MPAVOutputDeviceRoute", "initWithOutputDevices:", @[ mrDevice ], nil);
 	fakeAsset = create("MRUOutputDeviceAsset", "initWithOutputDeviceRoute:", fakeRoute, nil);
+	trace("MRAVConcreteOutputDevice", "setCurrentBluetoothListeningMode:error:");
+	trace("MPAVOutputDeviceRoute", "setCurrentBluetoothListeningMode:error:");
 	NSLog(@"device %@, route %@, asset %@", mrDevice, fakeRoute, fakeAsset);
 
 	Class c = objc_allocateClassPair(objc_getClass("MRUSystemOutputDeviceRouteController"), "FakeRouteController", 0);

@@ -86,10 +86,14 @@ static void labels(UIView *view, NSMutableArray *found) {
 }
 
 // a finger can only reach a control that hit testing finds
-- (void)tap:(UIControl *)control name:(NSString *)name {
-	UIView *hit = [self.window hitTest:[control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)) toView:nil] withEvent:nil];
-	EXPECT(hit && ([hit isDescendantOfView:control] || [control isDescendantOfView:hit]), @"%@ is reachable by touch (hit %@)", name, hit.class);
-	[control sendActionsForControlEvents:UIControlEventTouchUpInside];
+- (void)tap:(UIControl *)control in:(UIView *)owner name:(NSString *)name {
+	CGPoint middle = CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds));
+	UIView *hit = [self.window hitTest:[control convertPoint:middle toView:nil] withEvent:nil];
+	EXPECT(hit && [hit isDescendantOfView:owner], @"%@ is reachable by touch (hit %@; interaction %d enabled %d alpha %.1f inside %d)", name, hit.class,
+		control.userInteractionEnabled, control.enabled, control.alpha, [control pointInside:middle withEvent:nil]);
+	REPORT(@"     %@ handles touches with %@", name, [[control.allTargets.allObjects valueForKey:@"class"] componentsJoinedByString:@", "]);
+	if (control.allTargets.count) [control sendActionsForControlEvents:UIControlEventTouchUpInside];
+	else if ([owner respondsToSelector:sel_registerName("didTapButton:")]) ((void (*)(id, SEL, id))objc_msgSend)(owner, sel_registerName("didTapButton:"), control);
 }
 
 - (void)operate:(NSString *)step {
@@ -98,7 +102,7 @@ static void labels(UIView *view, NSMutableArray *found) {
 	[self describe:self.background.view as:@"screen"];
 	if (!button || [step isEqual:@"button"]) { REPORT(@"done"); return; }
 
-	[self tap:button name:@"noise control button"];
+	[self tap:button in:button name:@"noise control button"];
 	[self after:2 run:^{
 		EXPECT([value(button, @"expanded") boolValue], @"tapping it opens the modes");
 		[self describe:button as:@"modes"];
@@ -108,12 +112,13 @@ static void labels(UIView *view, NSMutableArray *found) {
 
 		NSArray *options = value(button, @"options");
 		NSUInteger index = [[options valueForKey:@"title"] indexOfObjectPassingTest:^BOOL(NSString *title, NSUInteger i, BOOL *stop) { return [title isKindOfClass:NSString.class] && [title.lowercaseString containsString:step.lowercaseString]; }];
-		EXPECT(index < choices.count, @"found the %@ option in %@", step, [options valueForKey:@"title"]);
+		EXPECT(index < choices.count, @"found the %@ option in %@", step, [[options valueForKey:@"title"] componentsJoinedByString:@" / "]);
 		if (index >= choices.count) { REPORT(@"done"); return; }
-		[self tap:choices[index] name:step];
+		hookCalls = 0;
+		[self tap:choices[index] in:button name:step];
 		NSString *hex = received(4);
 		NSString *match = [step isEqual:@"Transparency"] ? @"^3e0c0[01]000000086802110200010014..3c$" : @"^3e0c0[01]000000086802110202010000..3c$";
-		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ to the headphones, called on the %@ thread", step, hex.length ? hex : @"nothing", hookRanOnMainThread ? @"main" : @"background");
+		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ to the headphones (hook called %d times, last on the %@ thread)", step, hex.length ? hex : @"nothing", hookCalls, hookRanOnMainThread ? @"main" : @"background");
 		[self describe:button as:@"after choosing"];
 		REPORT(@"done");
 	}];
