@@ -63,6 +63,8 @@ static void labels(UIView *view, NSMutableArray *found) {
 	[root.view addSubview:self.background.view];
 	[self.background didMoveToParentViewController:root];
 
+	// iOS 27's volume slider can't lay itself out outside Control Center, the noise control buttons are not part of it
+	if (@available(iOS 27, *)) { [self start]; return; }
 	CGFloat width = [value(self.volume, @"preferredExpandedContentWidth") doubleValue] ?: 130, height = [value(self.volume, @"preferredExpandedContentHeight") doubleValue] ?: 360;
 	[root addChildViewController:self.volume];
 	for (NSString *name in @[ @"willTransitionToExpandedContentMode:", @"didTransitionToExpandedContentMode:" ]) {
@@ -73,6 +75,10 @@ static void labels(UIView *view, NSMutableArray *found) {
 	[root.view addSubview:self.volume.view];
 	[self.volume didMoveToParentViewController:root];
 
+	[self start];
+}
+
+- (void)start {
 	[self after:3 run:^{ [self operate:NSProcessInfo.processInfo.environment[@"STEP"] ?: @"button"]; }];
 }
 
