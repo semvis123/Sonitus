@@ -1,4 +1,6 @@
 #import <Tweak.h>
+#import <dlfcn.h>
+#import <notify.h>
 
 NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 
@@ -48,6 +50,17 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 }
 %end
 
+%group ListeningModeOff
+%hook MRUHearingServiceController
+
+// Newer iOS versions (seen on 18.5 and 27) hide Off unless the headphones' hearing record allows it, other brands don't have such a record
+-(BOOL)primaryListeningModeOffAllowed {
+	NSString *name = [[[self outputDeviceRouteController] primaryOutputDeviceRoute] routeName];
+	return ([preferences boolForKey:@"Enabled"] && [name isEqual:[preferences objectForKey:@"HeadphonesName"]]) || %orig;
+}
+%end
+%end
+
 %ctor {
 	preferences = [[HBPreferences alloc] initWithIdentifier:@"com.semvis.sonituspreferences"];
 	[preferences registerDefaults:@{
@@ -59,4 +72,20 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 		@"SonyASMValue": @20,
 		@"SonyFocusOnVoiceASM": @NO
 	}];
+
+	// Not Cephei's own notification, that one reads all settings again for every step of a slider
+	int token;
+	notify_register_dispatch("com.semvis.sonituspreferences/SonyOptions", &token, dispatch_get_main_queue(), ^(int token) {
+		[[SonyController sharedInstance] applyPreferences:preferences];
+	});
+
+	// AVOutputDevice moved from AVFoundation to AVFCore (iOS 15) and AVRouting (iOS 26), AVFoundation pulls
+	// it in on all of them. Without this the hooks silently don't install if it isn't loaded yet.
+	dlopen("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", RTLD_NOW);
+	%init;
+
+	dlopen("/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls", RTLD_NOW);
+	if (%c(MRUHearingServiceController)) {
+		%init(ListeningModeOff);
+	}
 }

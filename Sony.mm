@@ -1,5 +1,13 @@
 #import "Sony.h"
 
+// the last change, which can come from any thread
+@interface SonyController ()
+@property (strong) NSString *lastListeningMode;
+@property (strong) NSString *lastHeadphonesName;
+@property (strong) EAAccessory *lastAccessory;
+@property BOOL lastV2;
+@end
+
 @implementation SonyController {
 	bool focusOnVoiceNC;
 	bool focusOnVoiceASM;
@@ -8,6 +16,7 @@
 	char NCValue;
 	char ASMValue;
 	dispatch_source_t closeSessionTimer;
+	int preferenceChanges;
 }
 
 +(SonyController *)sharedInstance {
@@ -20,6 +29,11 @@
 }
 
 -(void)setCurrentBluetoothListeningMode:(NSString *)listeningMode forAccessory:(EAAccessory *)accessory v2: (BOOL)v2 withPreferences:(HBPreferences *)preferences {
+	self.lastListeningMode = listeningMode;
+	self.lastHeadphonesName = [preferences objectForKey:@"HeadphonesName"];
+	self.lastAccessory = accessory;
+	self.lastV2 = v2;
+
 	pingPong = pingPong && [[SessionController sharedController] sessionIsOpen]? 0x00: 0x01;
 
 	[[SessionController sharedController] setupControllerForAccessory:accessory withProtocolString: v2 ? @"jp.co.sony.songpal.mdr.link2": @"jp.co.sony.songpal.mdr.link"];
@@ -59,13 +73,13 @@
 			sum += command[i];
 		}
 
-		char commandPacked[1 + commandSize + 2];
+		char commandPacked[1 + sizeof(command) + 2];
 		commandPacked[0] = 0x3e;
 		memcpy(&commandPacked[1], command, commandSize);
 		commandPacked[1 + commandSize] = sum;
 		commandPacked[1 + commandSize + 1] = 0x3c;
 
-		[[SessionController sharedController] writeData:[NSData dataWithBytes:commandPacked length:sizeof(commandPacked)]];
+		[[SessionController sharedController] writeData:[NSData dataWithBytes:commandPacked length:1 + commandSize + 2]];
 		[[[SessionController sharedController] writeDataCondition] lock];
 		while (![[SessionController sharedController] hasSpaceAvailable] && [[SessionController sharedController] writeDataLength] != 0){
 			[[[SessionController sharedController] writeDataCondition] wait];
@@ -76,7 +90,7 @@
 			dispatch_source_cancel(closeSessionTimer);
 			closeSessionTimer = nil;
 		}
-		closeSessionTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0));
+		closeSessionTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
 		if (closeSessionTimer) {
 			dispatch_source_set_timer(closeSessionTimer, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC * 10 ), DISPATCH_TIME_FOREVER, (1ull * NSEC_PER_SEC) / 10);
 			dispatch_source_set_event_handler(closeSessionTimer, ^{
@@ -84,6 +98,18 @@
 			});
 			dispatch_resume(closeSessionTimer);
 		}
+	});
+}
+
+// Sends the current mode again with the new settings. Called on the main queue for every step of a slider, only the last one counts.
+-(void)applyPreferences:(HBPreferences *)preferences {
+	int change = ++preferenceChanges;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+		if (change != preferenceChanges || !self.lastAccessory.connected || [self.lastListeningMode isEqual:@"AVOutputDeviceBluetoothListeningModeNormal"]
+			|| ![preferences boolForKey:@"Enabled"] || ![self.lastHeadphonesName isEqual:[preferences objectForKey:@"HeadphonesName"]]) {
+			return;
+		}
+		[self setCurrentBluetoothListeningMode:self.lastListeningMode forAccessory:self.lastAccessory v2:self.lastV2 withPreferences:preferences];
 	});
 }
 

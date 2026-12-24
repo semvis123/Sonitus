@@ -1,65 +1,63 @@
-#include "SPBSonyListController.h"
+#import "SPBListController.h"
 
-HBPreferences *preferences;
+@interface SPBSonyListController : SPBListController
+@end
 
-@implementation SPBSonyListController
-
--(instancetype)init {
-	self = [super init];
-
-	if (self) {
-		preferences = [[HBPreferences alloc] initWithIdentifier:@"com.semvis.sonituspreferences"];
-		[preferences registerDefaults:@{
-			@"Enabled": @YES,
-			@"HeadphonesName": @"WH-1000XM3",
-			@"SonyWindReductionSupport": @YES,
-			@"SonyNCValue": @0,
-			@"SonyfocusOnVoiceNC": @NO,
-			@"SonyASMValue": @20,
-			@"SonyFocusOnVoiceASM": @NO
-		}];
-		HBAppearanceSettings *appearanceSettings = [[HBAppearanceSettings alloc] init];
-		appearanceSettings.tintColor = [UIColor colorWithRed:0.1f green:0.45f blue:0.55f alpha:1];
-		appearanceSettings.tableViewCellSeparatorColor = [UIColor clearColor];
-		appearanceSettings.largeTitleStyle = HBAppearanceSettingsLargeTitleStyleNever;
-		appearanceSettings.userInterfaceStyle = UIUserInterfaceStyleDark;
-		appearanceSettings.statusBarStyle = UIStatusBarStyleLightContent;
-		appearanceSettings.navigationBarTitleColor = [UIColor whiteColor];
-		appearanceSettings.navigationBarBackgroundColor = [UIColor colorWithRed:0 green:0.19f blue:0.25f alpha: 1];
-		self.hb_appearanceSettings = appearanceSettings;
-	}
-
-	return self;
+@implementation SPBSonyListController {
+	UISelectionFeedbackGenerator *_feedback;
 }
 
--(NSArray *)specifiers {
+- (NSArray *)specifiers {
 	if (!_specifiers) {
 		_specifiers = [self loadSpecifiersFromPlistName:@"Sony" target:self];
-		PSSpecifier *ASMTextSpecifier = [self specifierForID:@"ASMValueText"];
-		[ASMTextSpecifier setName:[NSString stringWithFormat:@"Ambient sound level: %ld", [preferences integerForKey:@"SonyASMValue"]]];
-		PSSpecifier *NCTextSpecifier = [self specifierForID:@"NCValueText"];
-		[NCTextSpecifier setName:[NSString stringWithFormat:@"Ambient sound level: %ld", [preferences integerForKey:@"SonyNCValue"]]];
+		[self showLevelOf:[self specifierForID:@"SonyNCValue"]];
+		[self showLevelOf:[self specifierForID:@"SonyASMValue"]];
 	}
 
 	return _specifiers;
 }
 
-- (void)setPreferenceValue:(id)value specifier:(PSSpecifier*)specifier {
-	[super setPreferenceValue:value specifier:specifier];
-	if ([specifier.properties[@"key"] isEqualToString:@"SonyASMValue"]) {
-		PSSpecifier *ASMTextSpecifier = [self specifierForID:@"ASMValueText"];
-		[ASMTextSpecifier setName:[NSString stringWithFormat:@"Ambient sound level: %ld", [preferences integerForKey:@"SonyASMValue"]]];
-		[self reloadSpecifiers];
-	} else if ([specifier.properties[@"key"] isEqualToString:@"SonyNCValue"]) {
-		PSSpecifier *NCTextSpecifier = [self specifierForID:@"NCValueText"];
-		[NCTextSpecifier setName:[NSString stringWithFormat:@"Ambient sound level: %ld", [preferences integerForKey:@"SonyNCValue"]]];
-		[self reloadSpecifiers];
-	}
+// in the row above the slider
+- (void)showLevelOf:(PSSpecifier *)slider {
+	NSInteger level = [[self readPreferenceValue:slider] integerValue];
+	NSString *text = level <= 0 ? @"None" : level >= 20 ? @"Maximum" : [NSString stringWithFormat:@"%ld", (long)level];
+	[self setDetailText:text forID:[slider.identifier stringByAppendingString:@"Text"]];
 }
 
+- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
+	if (specifier.cellType != PSSliderCell) {
+		[super setPreferenceValue:value specifier:specifier];
+		return;
+	}
 
--(void)viewDidLoad {
-	[super viewDidLoad];
+	// called continuously while dragging, only whole levels count
+	NSNumber *level = @(lroundf([value floatValue]));
+	if ([level isEqual:[self readPreferenceValue:specifier]]) {
+		return;
+	}
+	[super setPreferenceValue:level specifier:specifier];
+	[self showLevelOf:specifier];
+
+	_feedback = _feedback ?: [[UISelectionFeedbackGenerator alloc] init];
+	[_feedback selectionChanged];
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+	UITableViewCell *cell = [super tableView:tableView cellForRowAtIndexPath:indexPath];
+	// a slider belongs to the text above it, no line between them
+	if ([self specifierAtIndexPath:indexPath].cellType == PSTitleValueCell) {
+		cell.separatorInset = UIEdgeInsetsMake(0, 0, 0, 10000);
+	}
+	return cell;
+}
+
+- (void)reset:(PSSpecifier *)button {
+	for (PSSpecifier *specifier in self.specifiers) {
+		if (specifier.properties[@"key"]) {
+			[super setPreferenceValue:specifier.properties[@"default"] specifier:specifier];
+		}
+	}
+	[self reloadSpecifiers];
 }
 
 @end
