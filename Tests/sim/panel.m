@@ -3,11 +3,17 @@
 #import <dlfcn.h>
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
+@end
+@implementation AppDelegate
+@end
+
+// iOS 27 refuses to launch apps without a scene delegate
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
 
-@implementation AppDelegate
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+@implementation SceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
 	NSBundle *bundle = [NSBundle bundleWithPath:[NSBundle.mainBundle pathForResource:@"sonitusPreferences" ofType:@"bundle"]];
 	NSError *error;
 	if (![bundle loadAndReturnError:&error]) { NSLog(@"PANEL could not load: %@", error); exit(1); }
@@ -15,15 +21,11 @@
 	UIViewController *root = [[bundle principalClass] new];
 	UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:root];
 	if (page && ![root isKindOfClass:NSClassFromString(page)]) [navigation pushViewController:[NSClassFromString(page) new] animated:NO];
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-	self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-#pragma clang diagnostic pop
+	self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
 	self.window.rootViewController = navigation;
 	[self.window makeKeyAndVisible];
 	NSLog(@"PANEL loaded %@", navigation.topViewController);
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self printText:self.window]; });
-	return YES;
 }
 
 // what is on screen, as text

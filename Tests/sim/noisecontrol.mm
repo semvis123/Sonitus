@@ -17,12 +17,18 @@ static void labels(UIView *view, NSMutableArray *found) {
 }
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
+@end
+@implementation AppDelegate
+@end
+
+// iOS 27 refuses to launch apps without a scene delegate
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UIViewController *volume, *background;
 @end
 
-@implementation AppDelegate
-- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+@implementation SceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
 	protocolName = @"jp.co.sony.songpal.mdr.link";
 	connectFakeAccessory();
 	id route = routeController(device(@"WH-1000XM3")), audioController = nil;
@@ -36,9 +42,9 @@ static void labels(UIView *view, NSMutableArray *found) {
 	}
 	REPORT(@"audio %@, background %@, volume %@", audioController, self.background, self.volume);
 
-	if (!self.background || !self.volume) { REPORT(@"FAIL Apple's volume screen could not be created"); return YES; }
+	if (!self.background || !self.volume) { REPORT(@"FAIL Apple's volume screen could not be created"); return; }
 
-	self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+	self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
 	self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 	UIViewController *root = [UIViewController new];
 	self.window.rootViewController = root;
@@ -68,7 +74,6 @@ static void labels(UIView *view, NSMutableArray *found) {
 	[self.volume didMoveToParentViewController:root];
 
 	[self after:3 run:^{ [self operate:NSProcessInfo.processInfo.environment[@"STEP"] ?: @"button"]; }];
-	return YES;
 }
 
 // a timer and not the main queue: received() spins the run loop, which must stay able to drain that queue

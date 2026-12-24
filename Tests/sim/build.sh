@@ -48,6 +48,13 @@ finish_app() {
 <key>CFBundleVersion</key><string>1</string>
 <key>MinimumOSVersion</key><string>15.0</string>
 <key>UILaunchScreen</key><dict/>
+<key>UIApplicationSceneManifest</key><dict>
+	<key>UIApplicationSupportsMultipleScenes</key><false/>
+	<key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict>
+		<key>UISceneConfigurationName</key><string>Default</string>
+		<key>UISceneDelegateClassName</key><string>SceneDelegate</string>
+	</dict></array></dict>
+</dict>
 <key>UIDeviceFamily</key><array><integer>1</integer></array>
 <key>NSBluetoothAlwaysUsageDescription</key><string>Paired headphones</string>
 </dict></plist>
