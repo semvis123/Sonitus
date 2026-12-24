@@ -124,7 +124,7 @@ static void later(double seconds, dispatch_block_t block) { dispatch_after(dispa
 			UISlider *slider = (UISlider *)[cellOf(sony, [sony specifierForID:@"SonyNCValue"]) control];
 			__block int notified = 0;
 			int token;
-			notify_register_dispatch("com.semvis.sonituspreferences/ReloadPrefs", &token, dispatch_get_main_queue(), ^(int t) { notified++; });
+			notify_register_dispatch("com.semvis.sonituspreferences/SonyOptions", &token, dispatch_get_main_queue(), ^(int t) { notified++; });
 			later(0.5, ^{ CHECK(notified > 0, @"the tweak is told about it"); });
 			for (NSNumber *value in @[ @2.2, @5.6, @7.4 ]) { slider.value = value.floatValue; [slider sendActionsForControlEvents:UIControlEventValueChanged]; }
 			CHECK([level() isEqual:@"7"] && [[sony readPreferenceValue:[sony specifierForID:@"SonyNCValue"]] isEqual:@7], @"level after dragging to 7.4: %@, saved %@", level(), [sony readPreferenceValue:[sony specifierForID:@"SonyNCValue"]]);

@@ -12,7 +12,7 @@ static NSString *afterDragging(void) {
 	@synchronized (arrivedData) { [arrivedData setLength:0]; }
 	for (int level : { 2, 5, 7 }) {
 		ambientLevel = level;
-		notify_post("com.semvis.sonituspreferences/ReloadPrefs");
+		notify_post("com.semvis.sonituspreferences/SonyOptions");
 		[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 	}
 	[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.2]];
