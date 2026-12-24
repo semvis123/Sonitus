@@ -52,7 +52,7 @@ static id sessionInit(id self, SEL _cmd, EAAccessory *accessory, NSString *proto
 static id sessionIn(id self, SEL _cmd) { return objc_getAssociatedObject(self, "in"); }
 static id sessionOut(id self, SEL _cmd) { return objc_getAssociatedObject(self, "out"); }
 
-static id subclassInstance(const char *superName, NSDictionary<NSString *, NSValue *> *methods) {
+static Class fakeClass(const char *superName, NSDictionary<NSString *, NSValue *> *methods) {
 	Class super_ = objc_getClass(superName);
 	NSString *name = [NSString stringWithFormat:@"Fake%s", superName];
 	Class c = objc_getClass(name.UTF8String);
@@ -63,18 +63,46 @@ static id subclassInstance(const char *superName, NSDictionary<NSString *, NSVal
 		class_addMethod(c, sel_registerName("dealloc"), (IMP)noDealloc, "v@:");
 		objc_registerClassPair(c);
 	}
-	return (__bridge_transfer id)(__bridge void *)class_createInstance(c, 0);
+	return c;
+}
+static id subclassInstance(const char *superName, NSDictionary<NSString *, NSValue *> *methods) {
+	return (__bridge_transfer id)(__bridge void *)class_createInstance(fakeClass(superName, methods), 0);
 }
 #define IMPV(f) [NSValue valueWithPointer:(void *)f]
 
+// [[cls alloc] init...] with the ownership rules of init, which can return another object or nil
+static id create(const char *cls, const char *init, id a, id b) {
+	Class c = objc_getClass(cls);
+	if (![c instancesRespondToSelector:sel_registerName(init)]) { NSLog(@"-[%s %s] does not exist", cls, init); return nil; }
+	void *raw = (__bridge_retained void *)[c alloc];
+	return (__bridge_transfer id)((void *(*)(void *, SEL, void *, void *))objc_msgSend)(raw, sel_registerName(init), (__bridge void *)a, (__bridge void *)b);
+}
+
+static BOOL sameObject(id self, SEL _cmd, id other) { return self == other; }
+
+// a real AVOutputDevice backed by Apple's local device, that calls itself something else
 static AVOutputDevice *device(NSString *name) {
-	id d = subclassInstance("AVOutputDevice", @{ @"name": IMPV(fakeName), @"ID": IMPV(fakeID) });
+	Class c = fakeClass("AVOutputDevice", @{ @"name": IMPV(fakeName), @"ID": IMPV(fakeID) });
+	class_addMethod(c, @selector(isEqual:), (IMP)sameObject, "B@:@");
+	id impl = [objc_getClass("AVLocalOutputDeviceImpl") new], d = nil;
+	for (NSString *init in @[ @"initWithOutputDeviceImpl:commChannelManager:", @"initWithOutputDeviceImpl:" ]) {
+		if (impl && !d && [c instancesRespondToSelector:NSSelectorFromString(init)]) d = create(class_getName(c), init.UTF8String, impl, nil);
+	}
+	if (!d) { NSLog(@"no way to initialise AVOutputDevice, using an empty one"); d = (__bridge_transfer id)(__bridge void *)class_createInstance(c, 0); }
 	objc_setAssociatedObject(d, "name", name, OBJC_ASSOCIATION_RETAIN);
 	CFBridgingRetain(d);
 	return d;
 }
 
+static int spaceEvents;
+static void (*originalHandleEvent)(id, SEL, NSStream *, NSStreamEvent);
+static void handleEvent(id self, SEL _cmd, NSStream *stream, NSStreamEvent event) {
+	if (event == NSStreamEventHasSpaceAvailable) spaceEvents++;
+	originalHandleEvent(self, _cmd, stream, event);
+}
+
 static void connectFakeAccessory(void) {
+	if (Method m = class_getInstanceMethod(objc_getClass("SessionController"), @selector(stream:handleEvent:))) *(IMP *)&originalHandleEvent = method_setImplementation(m, (IMP)handleEvent);
 	fakeAccessory = subclassInstance("EAAccessory", @{ @"macAddress": IMPV(fakeMac), @"protocolStrings": IMPV(fakeProtocols), @"setDelegate:": IMPV(ignoreSetter) });
 	CFBridgingRetain(fakeAccessory);
 	method_setImplementation(class_getInstanceMethod(objc_getClass("EAAccessoryManager"), @selector(connectedAccessories)), (IMP)connectedAccessories);
@@ -105,14 +133,6 @@ static id send(id target, const char *sel) {
 	SEL s = sel_registerName(sel);
 	return [target respondsToSelector:s] ? ((id (*)(id, SEL))objc_msgSend)(target, s) : nil;
 }
-// [[cls alloc] init...] with the ownership rules of init, which can return another object or nil
-static id create(const char *cls, const char *init, id a, id b) {
-	Class c = objc_getClass(cls);
-	if (![c instancesRespondToSelector:sel_registerName(init)]) { NSLog(@"-[%s %s] does not exist", cls, init); return nil; }
-	void *raw = (__bridge_retained void *)[c alloc];
-	return (__bridge_transfer id)((void *(*)(void *, SEL, void *, void *))objc_msgSend)(raw, sel_registerName(init), (__bridge void *)a, (__bridge void *)b);
-}
-
 // ---- the system's route controller, with our headphones as the current output ----
 static id fakeRoute, fakeAsset;
 static id currentRoute(id self, SEL _cmd) { return fakeRoute; }

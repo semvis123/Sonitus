@@ -111,12 +111,15 @@ NSString *SessionDataReceivedNotification = @"SessionDataReceivedNotification";
 
 // high level write data method
 - (void)writeData:(NSData *)data {
-	if (_writeData == nil) {
-		_writeData = [[NSMutableData alloc] init];
-	}
+	// on the main queue, like the stream events that also write the buffer, otherwise commands get lost or sent twice
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (_writeData == nil) {
+			_writeData = [[NSMutableData alloc] init];
+		}
 
-	[_writeData appendData:data];
-	[self _writeData];
+		[_writeData appendData:data];
+		[self _writeData];
+	});
 }
 
 // high level read method 

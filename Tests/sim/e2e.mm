@@ -47,7 +47,8 @@ int main(int argc, char **argv) {
 				protocolName = c.protocol;
 				NSCountedSet *arrived = [NSCountedSet set];
 				BOOL good = YES;
-				int tries = slowHeadphones ? 1 : rounds;
+				spaceEvents = 0;
+				int tries = slowHeadphones ? rounds / 2 : rounds;
 				for (int i = 0; i < tries; i++) {
 					__block BOOL accepted = NO;
 					if (background) {
@@ -57,15 +58,15 @@ int main(int argc, char **argv) {
 					} else {
 						accepted = [ours setCurrentBluetoothListeningMode:c.mode error:nil];
 					}
-					NSString *hex = received(2);
+					NSString *hex = received(1);
 					good = good && accepted && [hex rangeOfString:c.match options:NSRegularExpressionSearch].location != NSNotFound && [[ours currentBluetoothListeningMode] isEqual:c.mode];
 					[arrived addObject:hex.length ? hex : @"nothing arrived"];
 					closeSession();
 				}
 				NSMutableArray *summary = [NSMutableArray array];
 				for (NSString *hex in arrived) [summary addObject:[NSString stringWithFormat:@"%lux %@", (unsigned long)[arrived countForObject:hex], hex]];
-				EXPECT(good, @"%@ caller, %@, %@, %@ -> %@", background ? @"background" : @"main", slowHeadphones ? @"slow headphones" : @"ready headphones",
-					c.protocol, [c.mode substringFromIndex:36], [summary componentsJoinedByString:@", "]);
+				EXPECT(good, @"%@ caller, %@, %@, %@ -> %@ (%d ready events)", background ? @"background" : @"main", slowHeadphones ? @"slow headphones" : @"ready headphones",
+					c.protocol, [c.mode substringFromIndex:36], [summary componentsJoinedByString:@", "], spaceEvents);
 			}
 		}
 		EXPECT(fillerBytes > 0, @"slow headphones really were busy (%d bytes)", fillerBytes);
