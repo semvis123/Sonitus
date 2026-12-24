@@ -25,7 +25,7 @@ HBPreferences *preferences;
 		appearanceSettings.userInterfaceStyle = UIUserInterfaceStyleDark;
 		appearanceSettings.statusBarStyle = UIStatusBarStyleLightContent;
 		appearanceSettings.navigationBarTitleColor = [UIColor whiteColor];
-		appearanceSettings.navigationBarBackgroundColor = [UIColor colorWithRed:0 green:0.19f blue:0.25f alpha: 1];
+		appearanceSettings.navigationBarBackgroundColor = [UIColor colorWithRed:0.02f green:0.29f blue:0.37f alpha: 1];
 		self.hb_appearanceSettings = appearanceSettings;
 	}
 
