@@ -59,13 +59,13 @@
 			sum += command[i];
 		}
 
-		char commandPacked[1 + commandSize + 2];
+		char commandPacked[1 + sizeof(command) + 2];
 		commandPacked[0] = 0x3e;
 		memcpy(&commandPacked[1], command, commandSize);
 		commandPacked[1 + commandSize] = sum;
 		commandPacked[1 + commandSize + 1] = 0x3c;
 
-		[[SessionController sharedController] writeData:[NSData dataWithBytes:commandPacked length:sizeof(commandPacked)]];
+		[[SessionController sharedController] writeData:[NSData dataWithBytes:commandPacked length:1 + commandSize + 2]];
 		[[[SessionController sharedController] writeDataCondition] lock];
 		while (![[SessionController sharedController] hasSpaceAvailable] && [[SessionController sharedController] writeDataLength] != 0){
 			[[[SessionController sharedController] writeDataCondition] wait];
