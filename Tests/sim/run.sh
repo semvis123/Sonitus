@@ -10,13 +10,26 @@ echo "using $name"
 xcrun simctl boot "$udid" 2>/dev/null
 perl -e 'alarm 420; exec @ARGV' xcrun simctl bootstatus "$udid" | tail -1
 
+started=$(mktemp)
+crashes() {
+	sleep 5
+	for report in $(find ~/Library/Logs/DiagnosticReports -name "$1*.ips" -newer "$started" | head -${2:-3}); do
+		echo "crash: $(basename "$report")"
+		tail -n +2 "$report" | jq -r '. as $r | (.parentProc | tostring), (.exception | tostring), (.termination | tostring), (.asi | tostring), ((.lastExceptionBacktrace // .threads[.faultingThread].frames)[:18][] | "   " + (($r.usedImages[.imageIndex].name // "?") + " " + (.symbol // (.imageOffset | tostring)))), "   ours: " + ([.usedImages[].name // "" | select(test("Sonitus|springboard|loader|e2e"))] | join(" "))' | cut -c1-600
+	done
+}
+
 if [ "$1" = probe ]; then
 	xcrun simctl spawn "$udid" "$out/probe" < /dev/null
 	exit
 fi
 if [ "$1" = e2e ]; then
-	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|ExternalAccessory|EAAccessoryManager'
-	exit
+	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|ExternalAccessory|EAAccessoryManager' | tee "$out/e2e.log"
+	status=$?; echo "exit status $status"
+	# a program that dies halfway must not count as passed
+	grep -qE '^[0-9]+ failure\(s\)' "$out/e2e.log" || { echo "FAIL  did not finish"; status=1; }
+	crashes e2e
+	exit $status
 fi
 
 if [ "$1" = springboard ]; then
@@ -50,6 +63,7 @@ if [ "$1" = springboard ]; then
 		echo "crash: $(basename "$report")"
 		tail -n +2 "$report" | jq -r '. as $r | (.exception | tostring), (.termination | tostring), (.asi | tostring), ((.lastExceptionBacktrace // .threads[.faultingThread].frames)[:18][] | "   " + (($r.usedImages[.imageIndex].name // "?") + " " + (.symbol // (.imageOffset | tostring))))' | cut -c1-600
 	done
+	crashes mediaremoted 2
 	exit $status
 fi
 
