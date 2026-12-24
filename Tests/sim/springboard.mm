@@ -96,6 +96,8 @@ static void expand(void) {
 	id repository = send(objc_getClass("CCSModuleRepository"), "sharedInstance"), settings = send(objc_getClass("CCSModuleSettingsProvider"), "sharedProvider");
 	REPORT(@"repository %@, loadable: %@", repository, [[value(repository, @"loadableModuleIdentifiers") allObjects] componentsJoinedByString:@", "]);
 	for (NSString *key in @[ @"orderedFixedModuleIdentifiers", @"orderedUserEnabledModuleIdentifiers" ]) REPORT(@"%@: %@", key, [value(settings, key) componentsJoinedByString:@", "]);
+	id manager = value(onScreen(@"CCUIMainViewController").firstObject, @"moduleInstanceManager");
+	if (manager) REPORT(@"instances: %@, loadable %@", value(manager, @"moduleInstances"), value(manager, @"loadableModuleIdentifiers"));
 	REPORT(@"controllers: %@", [[[NSSet setWithArray:[onScreen(@"UIViewController") valueForKey:@"class"]] allObjects] componentsJoinedByString:@", "]);
 	REPORT(@"modules: %@", [[modules valueForKey:@"moduleIdentifier"] componentsJoinedByString:@", "]);
 	picture(@"cc-open", ^{
@@ -164,6 +166,30 @@ static id keep(id all, id kept) {
 	for (id module in all) if ([wanted containsObject:value(module, @"moduleIdentifier")] && ![result containsObject:module]) [result addObject:module];
 	return result;
 }
+// the simulator's own list is empty although the bundles are there
+static NSArray *modulesOnDisk(void) {
+	NSMutableArray *found = [NSMutableArray array];
+	NSURL *folder = [NSURL fileURLWithPath:[(NSProcessInfo.processInfo.environment[@"IPHONE_SIMULATOR_ROOT"] ?: @"") stringByAppendingPathComponent:@"System/Library/ControlCenter/Bundles"]];
+	Class metadata = objc_getClass("CCSModuleMetadata");
+	SEL make = sel_registerName("metadataForBundleAtURL:");
+	for (NSURL *url in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
+		NSString *identifier = [NSBundle bundleWithURL:url].bundleIdentifier;
+		id module = [metadata respondsToSelector:make] ? ((id (*)(id, SEL, id))objc_msgSend)(metadata, make, url) : nil;
+		SEL init = sel_registerName("_initWithModuleIdentifier:supportedDeviceFamilies:requiredDeviceCapabilities:requiredDeviceIncapabilities:associatedBundleIdentifier:associatedBundleMinimumVersion:visibilityPreference:moduleBundleURL:");
+		if (!module && [wanted containsObject:identifier] && [metadata instancesRespondToSelector:init]) {
+			void *raw = (__bridge_retained void *)[metadata alloc];
+			NSSet *none = [NSSet set], *families = [NSSet setWithObjects:@1, @2, nil];
+			module = (__bridge_transfer id)((void *(*)(void *, SEL, id, id, id, id, id, id, unsigned long long, id))objc_msgSend)(raw, init, identifier, families, none, none, nil, nil, 0, url);
+		}
+		REPORT(@"   %@ %@ -> %@", url.lastPathComponent, identifier, module);
+		if (module && [wanted containsObject:identifier]) [found addObject:module];
+	}
+	unsigned count = 0;
+	Method *methods = class_copyMethodList(metadata, &count);
+	if (!found.count) for (unsigned i = 0; i < count; i++) REPORT(@"   metadata has %s", sel_getName(method_getName(methods[i])));
+	return found;
+}
+
 static void letModulesThrough(void) {
 	wanted = @[ @"com.apple.mediaremote.controlcenter.audio", @"com.apple.mediaremote.controlcenter.nowplaying", @"com.apple.control-center.DisplayModule", @"com.apple.control-center.OrientationLockModule",
 		@"com.apple.control-center.MuteModule", @"com.apple.mobiletimer.controlcenter.timer", @"com.apple.control-center.CalculatorModule" ];
@@ -189,10 +215,10 @@ static void letModulesThrough(void) {
 			id (*original)(id, SEL) = (id (*)(id, SEL))method_getImplementation(m);
 			method_setImplementation(m, imp_implementationWithBlock(^id(id me) {
 				id all = original(me, sel);
-				REPORT(@"%@: %@", name, names(all));
-				return all;
+				if ([all count]) { REPORT(@"%@: %@", name, names(all)); return all; }
+				return modulesOnDisk();
 			}));
-		} else if ([name containsString:@"odule"]) REPORT(@"   has %@", name);
+		}
 	}
 }
 
