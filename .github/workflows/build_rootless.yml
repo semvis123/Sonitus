@@ -31,13 +31,9 @@ jobs:
           repository: theos/theos
           path: theos
           submodules: recursive
-      - name: Download SDKs
+      - name: Download SDK
         run: |
-          curl -LO https://github.com/theos/sdks/archive/master.zip
-          TMP=$(mktemp -d)
-          unzip master.zip -d $TMP
-          mv $TMP/sdks-master/*.sdk theos/sdks
-          rm -r master.zip $TMP
+          curl -fsSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz | tar -xJ -C theos/sdks
       - name: Apply rootless patch
         run: |
           git apply rootless.patch
