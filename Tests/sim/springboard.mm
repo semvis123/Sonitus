@@ -79,10 +79,11 @@ static void finger(UIWindow *window, CGPoint point, BOOL down) {
 	CFRelease(hand);
 }
 
-// taps the middle of a control, only if nothing happens its action is called directly
+// taps the middle of a control's 54 points wide circle, its title is below that. Only if nothing happens its action is called directly
 static void tap(UIControl *control, NSString *name, BOOL (^worked)(void), void (^next)(void)) {
 	UIWindow *window = control.window;
-	CGPoint point = [control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)) toView:nil];
+	CGPoint point = [control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), 27) toView:nil];
+	REPORT(@"   before tapping %@: hits %@", name, [[window hitTest:point withEvent:nil] class]);
 	finger(window, point, YES);
 	after(0.12, ^{ finger(window, point, NO); });
 	after(3, ^{
