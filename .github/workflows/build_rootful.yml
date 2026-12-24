@@ -33,11 +33,11 @@ jobs:
           submodules: recursive
       - name: Download SDK
         run: |
-          curl -fsSL https://github.com/SamHep0803/iOS-13-Patched-SDK/archive/master.tar.gz | tar -xz -C theos/sdks --strip-components=1
+          curl -fsSL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz | tar -xJ -C theos/sdks
       - name: Build Tweak
         id: build
         run: |
-         gmake clean package FINALPACKAGE=1
+         gmake clean package FINALPACKAGE=1 TARGET=iphone:clang:16.5:13.0
       - name: Upload To GitHub Artifacts
         uses: actions/upload-artifact@v4
         with:
