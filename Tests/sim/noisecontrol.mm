@@ -78,6 +78,28 @@ static void labels(UIView *view, NSMutableArray *found) {
 	[self start];
 }
 
+// everything on screen, and where Apple's code gets its icons from
+- (void)dump {
+	NSMutableString *text = [NSMutableString string];
+	for (NSString *name in @[ @"MRUVolumeBackgroundViewController", @"MRUVolumeBackgroundView", @"MRUVolumeViewController", @"MRUVolumeView", @"MRUOutputDeviceAssetView", @"MediaControlsExpandableButton" ]) {
+		unsigned count = 0;
+		Method *methods = class_copyMethodList(NSClassFromString(name), &count);
+		for (unsigned i = 0; i < count; i++) if (strcasestr(sel_getName(method_getName(methods[i])), "styl") || strcasestr(sel_getName(method_getName(methods[i])), "module")) [text appendFormat:@"method -[%@ %s]\n", name, sel_getName(method_getName(methods[i]))];
+	}
+	NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:self.window];
+	for (NSUInteger i = 0; i < views.count; i++) {
+		UIView *view = views[i];
+		[views addObjectsFromArray:view.subviews];
+		if ([view isKindOfClass:NSClassFromString(@"CCUICAPackageView")]) [text appendFormat:@"package %p of %@: %@ %@ url %@\n", view, view.superview.class, value(view, @"package"), value(view, @"packageDescription"), value(value(view, @"packageDescription"), @"packageURL")];
+		if ([view isKindOfClass:NSClassFromString(@"MRUAssetView")]) {
+			id asset = value(view, @"asset");
+			[text appendFormat:@"asset %p of %@: %@ package %@ symbol %@ image %@\n", view, view.superview.class, asset, value(asset, @"packageAsset"), value(asset, @"symbolName"), value(asset, @"image")];
+		}
+	}
+	[text appendString:((NSString *(*)(id, SEL))objc_msgSend)(self.window, sel_registerName("recursiveDescription"))];
+	[text writeToFile:NSProcessInfo.processInfo.environment[@"DUMP"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+
 - (void)start {
 	[self after:3 run:^{ [self operate:NSProcessInfo.processInfo.environment[@"STEP"] ?: @"button"]; }];
 }
@@ -113,7 +135,7 @@ static void labels(UIView *view, NSMutableArray *found) {
 		[self describe:button as:@"modes"];
 		NSArray<UIControl *> *choices = value(button, @"buttons");
 		EXPECT(choices.count == 3, @"there are %lu modes", (unsigned long)choices.count);
-		if ([step isEqual:@"modes"]) { REPORT(@"done"); return; }
+		if ([step isEqual:@"modes"]) { [self dump]; REPORT(@"done"); return; }
 
 		NSArray *options = value(button, @"options");
 		NSUInteger index = [[options valueForKey:@"title"] indexOfObjectPassingTest:^BOOL(NSString *title, NSUInteger i, BOOL *stop) { return [title isKindOfClass:NSString.class] && [title.lowercaseString containsString:step.lowercaseString]; }];

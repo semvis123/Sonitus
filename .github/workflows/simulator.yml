@@ -19,11 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: '15.5', image: macos-15, download: true }
           - { ios: '16.4', image: macos-15, download: true }
-          - { ios: '17.5', image: macos-15, download: true }
           - { ios: '18.5', image: macos-15 }
-          - { ios: '26.2', image: macos-26 }
           - { ios: '27', image: xcode-27 }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 60

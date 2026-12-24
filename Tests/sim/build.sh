@@ -71,6 +71,7 @@ cp -R "$src"/Preferences/Resources/* "$app/sonitusPreferences.bundle/"
 clang -bundle -fmodules "${common[@]}" "$src"/Preferences/*.m -framework UIKit -framework BluetoothManager -framework Preferences \
 	-framework Cephei -framework CepheiPrefs -o "$app/sonitusPreferences.bundle/sonitusPreferences"
 clang -fobjc-arc "$here/panel.m" -framework UIKit -o "$app/SonitusPanel"
+cp "$src/control" "$app/"
 finish_app "$app" SonitusPanel com.semvis.sonitus.panel
 
 # Control Center's volume and noise control screen, hosted by a minimal app
