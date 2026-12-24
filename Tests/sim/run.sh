@@ -24,7 +24,7 @@ if [ "$1" = probe ]; then
 	exit
 fi
 if [ "$1" = e2e ]; then
-	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|ExternalAccessory|EAAccessoryManager' | tee "$out/e2e.log"
+	perl -e 'alarm 300; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|ExternalAccessory|EAAccessoryManager' | tee "$out/e2e.log"
 	status=$?; echo "exit status $status"
 	# a program that dies halfway must not count as passed
 	grep -qE '^[0-9]+ failure\(s\)' "$out/e2e.log" || { echo "FAIL  did not finish"; status=1; }

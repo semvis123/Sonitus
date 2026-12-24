@@ -59,12 +59,14 @@ static id fakeName(id self, SEL _cmd) { return objc_getAssociatedObject(self, "n
 static id fakeID(id self, SEL _cmd) { return @"AA:BB:CC:DD:EE:FF-tacl"; }
 static id fakeMac(id self, SEL _cmd) { return @"AA:BB:CC:DD:EE:FF"; }
 static id fakeProtocols(id self, SEL _cmd) { return @[ protocolName ]; }
+static BOOL headphonesConnected = YES;
+static BOOL fakeConnected(id self, SEL _cmd) { return headphonesConnected; }
 static void ignoreSetter(id self, SEL _cmd, id value) {}
 static void noDealloc(id self, SEL _cmd) {}
 
 static id fakeAccessory;
-static BOOL hookRanOnMainThread;
-static id connectedAccessories(id self, SEL _cmd) { hookCalls++; hookRanOnMainThread = NSThread.isMainThread; return @[ fakeAccessory ]; }
+static BOOL hookRanOnMainThread, noAccessories;
+static id connectedAccessories(id self, SEL _cmd) { hookCalls++; hookRanOnMainThread = NSThread.isMainThread; return noAccessories ? @[] : @[ fakeAccessory ]; }
 
 static id sessionInit(id self, SEL _cmd, EAAccessory *accessory, NSString *protocol) {
 	arrivedData = [NSMutableData data];
@@ -220,7 +222,7 @@ static void connectOutput(id mrDevice) {
 @end
 
 static void connectFakeAccessory(void) {
-	fakeAccessory = subclassInstance("EAAccessory", @{ @"macAddress": IMPV(fakeMac), @"protocolStrings": IMPV(fakeProtocols), @"setDelegate:": IMPV(ignoreSetter) });
+	fakeAccessory = subclassInstance("EAAccessory", @{ @"macAddress": IMPV(fakeMac), @"protocolStrings": IMPV(fakeProtocols), @"setDelegate:": IMPV(ignoreSetter), @"isConnected": IMPV(fakeConnected) });
 	CFBridgingRetain(fakeAccessory);
 	method_setImplementation(class_getInstanceMethod(objc_getClass("EAAccessoryManager"), @selector(connectedAccessories)), (IMP)connectedAccessories);
 	Class es = objc_getClass("EASession");

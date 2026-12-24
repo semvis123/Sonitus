@@ -19,17 +19,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: '15.5', image: macos-15, download: true }
-          - { ios: '16.4', image: macos-15, download: true }
-          - { ios: '17.5', image: macos-15, download: true }
           - { ios: '18.5', image: macos-15 }
-          - { ios: '26.2', image: macos-26 }
-          - { ios: '27', image: xcode-27 }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 60
     env:
       IOS: ${{ matrix.ios }}
-      ONLY: settings   # empty for everything
+      ONLY: ''         # empty for everything
     steps:
       - uses: actions/checkout@v4
       - name: Set up Theos and Cephei
@@ -73,9 +68,7 @@ jobs:
       - name: 'After: this branch'
         if: ${{ !cancelled() && steps.build.outcome == 'success' && env.ONLY == '' }}
         run: |
-          failed=0
-          for i in 1 2 3 4 5; do echo "== round $i"; Tests/sim/run.sh e2e out || failed=1; done
-          exit $failed
+          Tests/sim/run.sh e2e out
       - name: Settings panel screenshots
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

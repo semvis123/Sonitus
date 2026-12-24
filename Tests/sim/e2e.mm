@@ -1,5 +1,23 @@
 // Runs inside an iOS Simulator runtime with the real tweak dylib loaded.
 #import "fakes.h"
+#import "soundcore.h"
+#import <notify.h>
+#include <initializer_list>
+
+// what the Settings app does while a slider is dragged
+static NSInteger ambientLevel = 20;
+static NSInteger (*integerForKey)(id, SEL, NSString *);
+static NSInteger changedLevel(id self, SEL _cmd, NSString *key) { return [key isEqual:@"SonyASMValue"] ? ambientLevel : integerForKey(self, _cmd, key); }
+static NSString *afterDragging(void) {
+	@synchronized (arrivedData) { [arrivedData setLength:0]; }
+	for (int level : { 2, 5, 7 }) {
+		ambientLevel = level;
+		notify_post("com.semvis.sonituspreferences/ReloadPrefs");
+		[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+	}
+	[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.2]];
+	return received(0.1);
+}
 
 static int failures = 0;
 #define EXPECT(cond, ...) do { BOOL ok = (cond); if (!ok) failures++; printf("%s  %s\n", ok ? "ok  " : "FAIL", [NSString stringWithFormat:__VA_ARGS__].UTF8String); } while (0)
@@ -70,6 +88,44 @@ int main(int argc, char **argv) {
 			}
 		}
 		slowHeadphones = NO;
+
+		// Sony settings
+		Method getter = class_getInstanceMethod(objc_getClass("HBPreferences"), @selector(integerForKey:));
+		integerForKey = (NSInteger (*)(id, SEL, NSString *))method_getImplementation(getter);
+		class_replaceMethod(objc_getClass("HBPreferences"), @selector(integerForKey:), (IMP)changedLevel, method_getTypeEncoding(getter));
+		protocolName = @"jp.co.sony.songpal.mdr.link";
+		[ours setCurrentBluetoothListeningMode:kTransparency error:nil];
+		received(1);
+		NSString *dragged = afterDragging();
+		EXPECT([dragged rangeOfString:@"^3e0c0[01]000000086802110200010007..3c$" options:NSRegularExpressionSearch].location != NSNotFound, @"dragging the Sony slider to 7 sends that level once -> %@", dragged.length ? dragged : @"nothing arrived");
+		headphonesConnected = NO;
+		dragged = afterDragging();
+		EXPECT(!dragged.length, @"nothing is sent after the headphones disconnected -> %@", dragged);
+		headphonesConnected = YES;
+		[ours setCurrentBluetoothListeningMode:kNormal error:nil];
+		received(1);
+		dragged = afterDragging();
+		EXPECT(!dragged.length, @"nothing is sent while the mode is Off -> %@", dragged);
+		closeSession();
+
+		// Soundcore, over Bluetooth LE
+		protocolName = @"com.example.other";
+		noAccessories = YES;
+		connectFakeSoundcore();
+		soundcoreInRange = NO;
+		[ours setCurrentBluetoothListeningMode:kNC error:nil];
+		[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
+		EXPECT(scanning, @"first tap: searches for Soundcore headphones");
+		[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:15]];
+		EXPECT(!scanning, @"stops searching when there are none");
+		soundcoreInRange = YES;
+		struct { NSString *mode, *end; } taps[] = { { kTransparency, @"08ee00000006810e00010001008d" }, { kNC, @"08ee00000006810e00000001008c" }, { kNormal, @"08ee00000006810e00020001008e" } };
+		for (auto &tap : taps) {
+			NSString *hex = soundcoreReceived(^{ [ours setCurrentBluetoothListeningMode:tap.mode error:nil]; });
+			EXPECT([hex hasSuffix:tap.end] && [hex componentsSeparatedByString:@"810e"].count == 2, @"Soundcore %@ -> %@", [tap.mode substringFromIndex:36], hex.length ? hex : @"nothing arrived");
+		}
+		EXPECT(!scanning, @"not searching any more");
+		noAccessories = NO;
 
 		// The code behind Control Center's noise control button
 		@try {
