@@ -1,5 +1,6 @@
 #import <Tweak.h>
 #import <dlfcn.h>
+#import <notify.h>
 
 NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 
@@ -71,9 +72,12 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 		@"SonyASMValue": @20,
 		@"SonyFocusOnVoiceASM": @NO
 	}];
-	[preferences registerPreferenceChangeBlock:^{
+
+	// Not Cephei's own notification, that one reads all settings again for every step of a slider
+	int token;
+	notify_register_dispatch("com.semvis.sonituspreferences/SonyOptions", &token, dispatch_get_main_queue(), ^(int token) {
 		[[SonyController sharedInstance] applyPreferences:preferences];
-	}];
+	});
 
 	// AVOutputDevice moved from AVFoundation to AVFCore (iOS 15) and AVRouting (iOS 26), AVFoundation pulls
 	// it in on all of them. Without this the hooks silently don't install if it isn't loaded yet.
