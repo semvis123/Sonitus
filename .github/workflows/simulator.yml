@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: simulator-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   tweak:
@@ -45,11 +45,12 @@ jobs:
         run: |
           df -h / | tail -1
           xcrun simctl list > /dev/null   # starts the simulator service
-          for try in 1 2 3; do
+          if [ "$IOS" = 15.5 ]; then      # only offered in the older package format
+            brew install -q xcodesorg/made/xcodes
+            sudo xcodes runtimes install "iOS $IOS" | tr '\r' '\n' | tail -3
+          else
             xcodebuild -downloadPlatform iOS -buildVersion "$IOS" | tr '\r' '\n' | tail -3
-            xcrun simctl list runtimes | grep "iOS $IOS" && break
-            sleep 20
-          done
+          fi
           xcrun simctl list runtimes
           id=$(xcrun simctl list runtimes -j | jq -r --arg v "$IOS" '.runtimes[] | select(.platform=="iOS" and (.version | startswith($v))) | .identifier' | head -1)
           xcrun simctl create "iPhone 13" "iPhone 13" "$id"
