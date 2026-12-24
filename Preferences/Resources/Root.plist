@@ -39,11 +39,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>Works with:
-Sony: WH-1000XM3, WH-1000XM4, WF-1000XM4, WF-1000XM5, WH-XB900N, WI-C600N
-Bose: QC35, NC700
-Soundcore (beta): Life Q30, Liberty Air 2 Pro
-Others from these brands may work too.</string>
+			<string>Works with Sony, Bose and Soundcore (beta). See GitHub for all models.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
