@@ -18,7 +18,7 @@ if [ ! -d "$stubs/Preferences.framework" ]; then
 fi
 
 if [ ! -d "$out/Frameworks/CepheiPrefs.framework" ]; then
-	(cd "$CEPHEI" && gmake stage CEPHEI_SIMULATOR=1 ARCHS=arm64 FINALPACKAGE=1 "ADDITIONAL_LDFLAGS=-F$CEPHEI/.theos/obj -Xlinker -no_warn_inits -Xlinker -undefined -Xlinker dynamic_lookup")
+	(cd "$CEPHEI" && gmake stage CEPHEI_SIMULATOR=1 ARCHS=arm64 FINALPACKAGE=1 "TARGET_CODESIGN_FLAGS=--force --sign -" "ADDITIONAL_LDFLAGS=-F$CEPHEI/.theos/obj -Xlinker -no_warn_inits -Xlinker -undefined -Xlinker dynamic_lookup")
 	mkdir -p "$out/Frameworks"
 	for name in Cephei CepheiUI CepheiPrefs; do cp -R "$(find "$CEPHEI/.theos/_" -name "$name.framework" -type d | head -1)" "$out/Frameworks/"; done
 	find "$CEPHEI/.theos/_" -name '*.bundle' -maxdepth 6 -exec cp -R {} "$out/" \;
