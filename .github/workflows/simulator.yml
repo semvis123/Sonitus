@@ -1,0 +1,47 @@
+name: Simulator checks
+
+on:
+  push:
+    branches: [ 'claude/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Private API probe
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Probe every installed iOS runtime
+        run: |
+          mkdir -p out
+          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=15.0 -fobjc-arc -framework Foundation Tests/sim/probe.m -o out/probe
+          xcrun simctl list runtimes -j | jq -r '.runtimes[] | select(.platform=="iOS" and .isAvailable) | [.identifier, .version, .runtimeRoot, (.supportedDeviceTypes[-1].identifier)] | @tsv' > out/runtimes.tsv
+          cat out/runtimes.tsv
+          while IFS=$'\t' read -r id version root device; do
+            udid=$(xcrun simctl create "sonitus-$version" "$device" "$id")
+            xcrun simctl spawn -s "$udid" "$PWD/out/probe" < /dev/null 2>&1 | tee "out/probe-$version.txt" || true
+            xcrun simctl delete "$udid"
+          done < out/runtimes.tsv
+      - name: Disassemble the "Off allowed" logic
+        if: always()
+        run: |
+          while IFS=$'\t' read -r id version root device; do
+            bin="$root/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls"
+            ls -la "$bin" || { find "$root/System/Library" -maxdepth 3 -name 'MediaControls*' | head; continue; }
+            xcrun otool -arch arm64 -tV "$bin" > full.txt
+            awk '/^[-+]\[MRU(HearingServiceController|ListeningModeController) /{p=1} /^[-+]\[/&&!/^[-+]\[MRU(HearingServiceController|ListeningModeController) /{p=0} p' full.txt > "out/disasm-$version.txt"
+            wc -l "out/disasm-$version.txt"
+          done < out/runtimes.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: out
