@@ -93,6 +93,10 @@ static void operate(void) {
 
 static void expand(void) {
 	NSArray *modules = onScreen(@"CCUIContentModuleContainerViewController");
+	id repository = send(objc_getClass("CCSModuleRepository"), "sharedInstance"), settings = send(objc_getClass("CCSModuleSettingsProvider"), "sharedProvider");
+	REPORT(@"repository %@, loadable: %@", repository, [[value(repository, @"loadableModuleIdentifiers") allObjects] componentsJoinedByString:@", "]);
+	for (NSString *key in @[ @"orderedFixedModuleIdentifiers", @"orderedUserEnabledModuleIdentifiers" ]) REPORT(@"%@: %@", key, [value(settings, key) componentsJoinedByString:@", "]);
+	REPORT(@"controllers: %@", [[[NSSet setWithArray:[onScreen(@"UIViewController") valueForKey:@"class"]] allObjects] componentsJoinedByString:@", "]);
 	REPORT(@"modules: %@", [[modules valueForKey:@"moduleIdentifier"] componentsJoinedByString:@", "]);
 	picture(@"cc-open", ^{
 		id audio = nil;
@@ -140,10 +144,27 @@ static void start(void) {
 	open();
 }
 
+// Control Center looks for its modules under /System/Library, which in a simulator is the Mac's
+static NSArray *(*originalDirectories)(id, SEL);
+static NSArray *moduleDirectories(id self, SEL _cmd) {
+	NSString *root = NSProcessInfo.processInfo.environment[@"IPHONE_SIMULATOR_ROOT"] ?: NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"];
+	NSMutableArray *found = [NSMutableArray array];
+	for (NSURL *url in originalDirectories(self, _cmd)) {
+		BOOL outside = root && ![url.path hasPrefix:root];
+		[found addObject:outside ? [NSURL fileURLWithPath:[root stringByAppendingPathComponent:url.path] isDirectory:YES] : url];
+	}
+	REPORT(@"module directories %@ -> %@", originalDirectories(self, _cmd), found);
+	return found;
+}
+
 static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@\n%@", e.reason, [e.callStackSymbols componentsJoinedByString:@"\n"]); }
 
 __attribute__((constructor)) static void load(void) {
 	NSSetUncaughtExceptionHandler(uncaught);
+	dlopen("/System/Library/PrivateFrameworks/ControlCenterServices.framework/ControlCenterServices", RTLD_NOW);
+	Method directories = class_getClassMethod(objc_getClass("CCSModuleRepository"), sel_registerName("_defaultModuleDirectories"));
+	if (directories) originalDirectories = (NSArray *(*)(id, SEL))method_setImplementation(directories, (IMP)moduleDirectories);
+	else REPORT(@"no _defaultModuleDirectories");
 	if (!dlopen(DIR "/Sonitus.dylib", RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ after(0, ^{ start(); }); });
 }
