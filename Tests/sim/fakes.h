@@ -157,24 +157,34 @@ static void trace(const char *cls, const char *sel) {
 @interface Spy : NSProxy
 @end
 @implementation Spy { id _real; }
-+ (id)on:(id)real {
++ (id)keep:(id)object {
 	static NSMutableArray *all;
 	if (!all) all = [NSMutableArray new];
+	@synchronized (all) { [all addObject:object]; }
+	return object;
+}
++ (id)on:(id)real {
 	Spy *spy = [Spy alloc];
 	spy->_real = real;
-	[all addObject:spy];
-	return spy;
+	return [self keep:spy];
 }
 - (NSMethodSignature *)methodSignatureForSelector:(SEL)sel { return [_real methodSignatureForSelector:sel]; }
 - (void)forwardInvocation:(NSInvocation *)invocation {
 	[invocation invokeWithTarget:_real];
 	const char *type = invocation.methodSignature.methodReturnType;
 	NSString *answer = @"";
-	if (type[0] == '@') {
+	// Apple hands the device to its C functions as a plain pointer
+	if (type[0] == '@' || (type[0] == '^' && invocation.selector == sel_registerName("logicalLeaderOutputDevice"))) {
 		__unsafe_unretained id result = nil;
 		[invocation getReturnValue:&result];
 		answer = [NSString stringWithFormat:@" = %.90s", [result description].UTF8String ?: "nil"];
 		if ([NSStringFromClass([result class]) hasPrefix:@"MRAV"]) { __unsafe_unretained id spy = [Spy on:result]; [invocation setReturnValue:&spy]; }
+		if ([result isKindOfClass:NSArray.class] && [NSStringFromClass([[result firstObject] class]) hasPrefix:@"MRAV"]) {
+			NSMutableArray *spies = [NSMutableArray array];
+			for (id device in result) [spies addObject:[Spy on:device]];
+			__unsafe_unretained id list = [Spy keep:spies];
+			[invocation setReturnValue:&list];
+		}
 	} else if (type[0] == 'B' || type[0] == 'c') {
 		BOOL result = NO;
 		[invocation getReturnValue:&result];
