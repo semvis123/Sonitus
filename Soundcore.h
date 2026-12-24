@@ -5,6 +5,7 @@
 @interface SoundcoreController : NSObject <CBCentralManagerDelegate, CBPeripheralDelegate>
 +(SoundcoreController *)sharedInstance;
 -(void)setCurrentBluetoothListeningMode:(NSString *)listeningMode;
+-(void)changeListeningMode;
 -(NSString *)getCurrentListeningMode;
 -(void)setListeningMode:(NSString *)listeningMode forPeripheral:(CBPeripheral *)peripheral forCharacteristic:(CBCharacteristic *)characteristic initializeConnection: (BOOL)initialize;
 

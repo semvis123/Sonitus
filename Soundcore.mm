@@ -1,8 +1,9 @@
 #import "Soundcore.h"
 #import <rootless.h>
 
-@implementation SoundcoreController {}
-
+@implementation SoundcoreController {
+	int searches;
+}
 
 +(SoundcoreController *)sharedInstance {
 	static SoundcoreController *soundcoreController = nil;
@@ -13,19 +14,47 @@
 	return soundcoreController;
 }
 
+-(instancetype)init {
+	self = [super init];
+	if (self) {
+		self.centralQueue = dispatch_queue_create("com.semvis.sonitus", DISPATCH_QUEUE_SERIAL);
+	}
+	return self;
+}
+
 -(void)setCurrentBluetoothListeningMode:(NSString *)listeningMode {
 	pid_t pid;
 	const char *args[] = {"killall", "-9", "SoundCore", NULL};
 	posix_spawn(&pid, ROOT_PATH("/usr/bin/killall"), NULL, NULL, (char *const *)args, NULL);
 
-	self.shouldChangeTolisteningMode = listeningMode;
-	if (self.centralManager == nil) {
-		self.centralQueue = dispatch_queue_create("com.semvis.sonitus", DISPATCH_QUEUE_SERIAL);
-		self.centralManager = [[CBCentralManager alloc] initWithDelegate:self queue:self.centralQueue];
+	dispatch_async(self.centralQueue, ^{
+		self.shouldChangeTolisteningMode = listeningMode;
+		if (self.centralManager == nil) {
+			self.centralManager = [[CBCentralManager alloc] initWithDelegate:self queue:self.centralQueue];
+		}
+		[self changeListeningMode];
+
+		// stop searching when there are no such headphones
+		int search = ++searches;
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), self.centralQueue, ^{
+			if (search == searches) {
+				self.shouldChangeTolisteningMode = nil;
+				if (self.centralManager.isScanning) {
+					[self.centralManager stopScan];
+				}
+			}
+		});
+	});
+}
+
+// Bluetooth only accepts commands once it's ready, which takes a moment after creating the central manager
+-(void)changeListeningMode {
+	if (self.shouldChangeTolisteningMode == nil || self.centralManager.state != CBManagerStatePoweredOn) {
+		return;
 	}
 	if (self.peripheral != nil && self.foundCharacteristic != nil) {
 		if (self.peripheral.state == CBPeripheralStateConnected) {
-			[self setListeningMode:listeningMode forPeripheral:self.peripheral forCharacteristic:self.foundCharacteristic initializeConnection:NO];
+			[self setListeningMode:self.shouldChangeTolisteningMode forPeripheral:self.peripheral forCharacteristic:self.foundCharacteristic initializeConnection:NO];
 		} else {
 			[self.centralManager connectPeripheral:self.peripheral options:nil];
 		}
@@ -56,7 +85,9 @@
 	return nil;
 }
 
--(void)centralManagerDidUpdateState:(CBCentralManager *)central {}
+-(void)centralManagerDidUpdateState:(CBCentralManager *)central {
+	[self changeListeningMode];
+}
 
 
 -(void)centralManager:(CBCentralManager *)central didDiscoverPeripheral:(CBPeripheral *)peripheral advertisementData:(NSDictionary *)advertisementData RSSI:(NSNumber *)RSSI {
