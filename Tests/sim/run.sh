@@ -23,8 +23,7 @@ if [ "$1" = springboard ]; then
 	csrutil status
 	root=$(xcrun simctl getenv "$udid" IPHONE_SIMULATOR_ROOT)
 	echo "icons with their drawing: $(find "$root/System/Library" -path '*.ca/*' -name '*.caml' 2>/dev/null | wc -l) of $(find "$root/System/Library" -name '*.ca' 2>/dev/null | wc -l)"
-	ls -R "$root/System/Library/PrivateFrameworks/MediaControls.framework/ListeningModeTransparency.ca"
-	echo "on the Mac:"; find /System/Library /System/iOSSupport /Applications/Xcode.app \( -name 'ListeningMode*' -o -name 'VolumeSemibold.ca' \) 2>/dev/null | head -20
+	echo "with a drawing in MediaControls: $(cd "$root/System/Library/PrivateFrameworks/MediaControls.framework" && find . -name '*.caml' | tr '\n' ' ')"
 	rm -f "$out"/cc.*; touch "$out/cc.log"
 	in_sim() { xcrun simctl spawn "$udid" "$@"; }
 	in_sim launchctl setenv DYLD_INSERT_LIBRARIES "$out/loader.dylib"

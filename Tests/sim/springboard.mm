@@ -144,17 +144,56 @@ static void start(void) {
 	open();
 }
 
-// Control Center looks for its modules under /System/Library, which in a simulator is the Mac's
-static NSArray *(*originalDirectories)(id, SEL);
-static NSArray *moduleDirectories(id self, SEL _cmd) {
-	NSString *root = NSProcessInfo.processInfo.environment[@"IPHONE_SIMULATOR_ROOT"] ?: NSProcessInfo.processInfo.environment[@"SIMULATOR_ROOT"];
+// Control Center drops the modules whose hardware the simulator doesn't have. Keep the ones that can do without
+static NSArray *wanted;
+static NSString *names(id modules) {
+	id list = [modules isKindOfClass:NSDictionary.class] ? [modules allValues] : modules;
+	if (![list respondsToSelector:@selector(countByEnumeratingWithState:objects:count:)]) return [NSString stringWithFormat:@"%@", modules];
 	NSMutableArray *found = [NSMutableArray array];
-	for (NSURL *url in originalDirectories(self, _cmd)) {
-		BOOL outside = root && ![url.path hasPrefix:root];
-		[found addObject:outside ? [NSURL fileURLWithPath:[root stringByAppendingPathComponent:url.path] isDirectory:YES] : url];
+	for (id module in list) [found addObject:[[module description] containsString:@"<"] && [module respondsToSelector:sel_registerName("moduleIdentifier")] ? value(module, @"moduleIdentifier") : module];
+	return [NSString stringWithFormat:@"%@ of %lu: %@", [modules class], (unsigned long)found.count, [found componentsJoinedByString:@", "]];
+}
+static id keep(id all, id kept) {
+	if ([all isKindOfClass:NSDictionary.class]) {
+		NSMutableDictionary *result = [kept mutableCopy] ?: [NSMutableDictionary dictionary];
+		for (id key in all) if ([wanted containsObject:value(all[key], @"moduleIdentifier")]) result[key] = all[key];
+		return result;
 	}
-	REPORT(@"module directories %@ -> %@", originalDirectories(self, _cmd), found);
-	return found;
+	if (![all isKindOfClass:NSSet.class] && ![all isKindOfClass:NSArray.class]) return kept;
+	id result = [kept mutableCopy] ?: [all isKindOfClass:NSSet.class] ? (id)[NSMutableSet set] : (id)[NSMutableArray array];
+	for (id module in all) if ([wanted containsObject:value(module, @"moduleIdentifier")] && ![result containsObject:module]) [result addObject:module];
+	return result;
+}
+static void letModulesThrough(void) {
+	wanted = @[ @"com.apple.mediaremote.controlcenter.audio", @"com.apple.mediaremote.controlcenter.nowplaying", @"com.apple.control-center.DisplayModule", @"com.apple.control-center.OrientationLockModule",
+		@"com.apple.control-center.MuteModule", @"com.apple.mobiletimer.controlcenter.timer", @"com.apple.control-center.CalculatorModule" ];
+	Class c = objc_getClass("CCSModuleRepository");
+	NSURL *audio = [NSURL fileURLWithPath:[(NSProcessInfo.processInfo.environment[@"IPHONE_SIMULATOR_ROOT"] ?: @"") stringByAppendingPathComponent:@"System/Library/ControlCenter/Bundles/MediaControlsAudioModule.bundle"]];
+	NSDictionary *info = [NSBundle bundleWithURL:audio].infoDictionary;
+	REPORT(@"volume module %@: %@ families %@ needs %@ version %@", audio.path, info[@"CFBundleIdentifier"], info[@"UIDeviceFamily"], info[@"UIRequiredDeviceCapabilities"], info[@"CCRequiredDeviceCapabilities"]);
+	for (NSString *name in @[ @"_deviceFamily", @"_defaultModuleIdentifierAllowedList", @"_defaultModuleDirectories" ]) REPORT(@"%@: %@", name, names(send((id)c, name.UTF8String)));
+	unsigned count = 0;
+	Method *methods = class_copyMethodList(c, &count);
+	for (unsigned i = 0; i < count; i++) {
+		Method m = methods[i];
+		SEL sel = method_getName(m);
+		NSString *name = NSStringFromSelector(sel);
+		if ([name containsString:@"ilter"] && method_getNumberOfArguments(m) == 3) {
+			id (*original)(id, SEL, id) = (id (*)(id, SEL, id))method_getImplementation(m);
+			method_setImplementation(m, imp_implementationWithBlock(^id(id me, id all) {
+				id kept = original(me, sel, all), result = keep(all, kept);
+				REPORT(@"%@\n   from %@\n   to %@\n   with ours %@", name, names(all), names(kept), names(result));
+				return result;
+			}));
+		} else if ([name isEqual:@"_queue_loadAllModuleMetadata"]) {
+			id (*original)(id, SEL) = (id (*)(id, SEL))method_getImplementation(m);
+			method_setImplementation(m, imp_implementationWithBlock(^id(id me) {
+				id all = original(me, sel);
+				REPORT(@"%@: %@", name, names(all));
+				return all;
+			}));
+		} else if ([name containsString:@"odule"]) REPORT(@"   has %@", name);
+	}
 }
 
 static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@\n%@", e.reason, [e.callStackSymbols componentsJoinedByString:@"\n"]); }
@@ -162,9 +201,7 @@ static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@\n%@", e.reaso
 __attribute__((constructor)) static void load(void) {
 	NSSetUncaughtExceptionHandler(uncaught);
 	dlopen("/System/Library/PrivateFrameworks/ControlCenterServices.framework/ControlCenterServices", RTLD_NOW);
-	Method directories = class_getClassMethod(objc_getClass("CCSModuleRepository"), sel_registerName("_defaultModuleDirectories"));
-	if (directories) originalDirectories = (NSArray *(*)(id, SEL))method_setImplementation(directories, (IMP)moduleDirectories);
-	else REPORT(@"no _defaultModuleDirectories");
+	letModulesThrough();
 	if (!dlopen(DIR "/Sonitus.dylib", RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ after(0, ^{ start(); }); });
 }

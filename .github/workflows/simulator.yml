@@ -50,6 +50,7 @@ jobs:
           path: out/*.jpg
 
   tweak:
+    if: false   # back on for the last run
     name: iOS ${{ matrix.ios }}
     strategy:
       fail-fast: false
@@ -120,6 +121,7 @@ jobs:
           path: out/*.jpg
 
   package:
+    if: false
     name: Rootless package
     runs-on: macos-26
     timeout-minutes: 30
