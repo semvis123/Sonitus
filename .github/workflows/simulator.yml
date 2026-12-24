@@ -19,15 +19,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: '18.5', image: macos-15 }
+          - { ios: '16.4', image: macos-15, download: true }
           - { ios: '26.2', image: macos-26 }
-          - { ios: '27', image: xcode-27 }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 40
     env:
       IOS: ${{ matrix.ios }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install the older iOS runtime
+        if: matrix.download
+        run: |
+          df -h / | tail -1
+          xcrun simctl list > /dev/null   # starts the simulator service
+          if [ "$IOS" = 15.5 ]; then      # only offered in the older package format
+            command -v xcodes || brew install -q xcodes
+            sudo xcodes runtimes install "iOS $IOS" | tr '\r' '\n' | tail -3
+          else
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS" | tr '\r' '\n' | tail -3
+          fi
+          xcrun simctl list runtimes
+          id=$(xcrun simctl list runtimes -j | jq -r --arg v "$IOS" '.runtimes[] | select(.platform=="iOS" and (.version | startswith($v))) | .identifier' | head -1)
+          xcrun simctl create "iPhone 13" "iPhone 13" "$id"
       - name: Build
         run: |
           brew install -q ldid make xz

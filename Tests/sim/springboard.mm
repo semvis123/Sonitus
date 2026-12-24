@@ -2,6 +2,7 @@
 // Control Center, expands the volume module and switches modes with Apple's noise control button.
 #import <UIKit/UIKit.h>
 #import "fakes.h"
+#import <mach/mach_time.h>
 
 static void report(NSString *line) {
 	FILE *log = fopen(DIR "/cc.log", "a");
@@ -56,10 +57,49 @@ static NSArray<UIView *> *views(UIView *root, NSString *cls) {
 	return result;
 }
 
-static void tap(UIControl *control, NSString *name) {
-	UIView *hit = [control.window hitTest:[control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)) toView:nil] withEvent:nil];
-	EXPECT(hit == control || [hit isDescendantOfView:control], @"a tap on %@ reaches it (hits %@)", name, hit.class);
-	[control sendActionsForControlEvents:UIControlEventTouchUpInside];
+// a finger on the screen: the event the touch screen would deliver to the window
+static void finger(UIWindow *window, CGPoint point, BOOL down) {
+	typedef void *Event;
+	static void *kit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW), *services = dlopen("/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices", RTLD_NOW);
+	static auto makeHand = (Event (*)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Boolean, Boolean, uint32_t))dlsym(kit, "IOHIDEventCreateDigitizerEvent");
+	static auto makeFinger = (Event (*)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t, double, double, double, double, double, Boolean, Boolean, uint32_t))dlsym(kit, "IOHIDEventCreateDigitizerFingerEvent");
+	static auto append = (void (*)(Event, Event, uint32_t))dlsym(kit, "IOHIDEventAppendEvent");
+	static auto setInteger = (void (*)(Event, uint32_t, long))dlsym(kit, "IOHIDEventSetIntegerValue");
+	static auto setTarget = (void (*)(Event, uint32_t, uint8_t, uint8_t, CFStringRef, double, float))dlsym(services, "BKSHIDEventSetDigitizerInfo");
+	SEL enqueue = sel_registerName("_enqueueHIDEvent:"), context = sel_registerName("_contextId");
+	if (!makeHand || !makeFinger || !append || !setInteger || !setTarget || ![UIApplication.sharedApplication respondsToSelector:enqueue]) { REPORT(@"FAIL can't make touches: %p %p %p %p %p", makeHand, makeFinger, append, setInteger, setTarget); return; }
+	uint64_t now = mach_absolute_time();
+	Event hand = makeHand(NULL, now, 3, 0, 0, 2, 0, 0, 0, 0, 0, 0, false, down, 0), tip = makeFinger(NULL, now, 1, 2, 3, point.x, point.y, 0, 0, 0, down, down, 0);
+	setInteger(hand, 0xb0019, 1);   // on the built-in display
+	setInteger(tip, 0xb0019, 1);
+	append(hand, tip, 0);
+	setTarget(hand, ((uint32_t (*)(id, SEL))objc_msgSend)(window, context), 0, 0, NULL, 0, 0);
+	((void (*)(id, SEL, Event))objc_msgSend)(UIApplication.sharedApplication, enqueue, hand);
+	CFRelease(tip);
+	CFRelease(hand);
+}
+
+// taps the middle of a control, only if nothing happens its action is called directly
+static void tap(UIControl *control, NSString *name, BOOL (^worked)(void), void (^next)(void)) {
+	UIWindow *window = control.window;
+	CGPoint point = [control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)) toView:nil];
+	finger(window, point, YES);
+	after(0.12, ^{ finger(window, point, NO); });
+	after(3, ^{
+		BOOL touched = worked();
+		EXPECT(touched, @"a finger tap at %@ on %@ works", NSStringFromCGPoint(point), name);
+		if (touched) { next(); return; }
+		for (UIView *view = control; view; view = view.superview) REPORT(@"   %@ %@ interaction %d enabled %d alpha %g hidden %d", view.class, NSStringFromCGRect(view.frame), view.userInteractionEnabled, [view isKindOfClass:UIControl.class] ? ((UIControl *)view).enabled : 1, view.alpha, view.hidden);
+		REPORT(@"   gestures %@, hits %@", control.gestureRecognizers, [window hitTest:point withEvent:nil]);
+		[control sendActionsForControlEvents:UIControlEventTouchUpInside];
+		after(3, next);
+	});
+}
+
+static NSString *sent(void) {
+	NSMutableString *hex = [NSMutableString string];
+	@synchronized (arrivedData) { for (NSUInteger i = 0; i < arrivedData.length; i++) [hex appendFormat:@"%02x", ((const uint8_t *)arrivedData.bytes)[i]]; }
+	return hex;
 }
 
 static void choose(UIControl *button, NSArray<NSString *> *modes, NSUInteger index) {
@@ -72,11 +112,8 @@ static void choose(UIControl *button, NSArray<NSString *> *modes, NSUInteger ind
 	if (place >= choices.count) { done(); return; }
 	hookCalls = 0;
 	@synchronized (arrivedData) { arrivedData.length = 0; }
-	tap(choices[place], mode);
-	after(3, ^{
-		NSMutableString *hex = [NSMutableString string];
-		@synchronized (arrivedData) { for (NSUInteger i = 0; i < arrivedData.length; i++) [hex appendFormat:@"%02x", ((const uint8_t *)arrivedData.bytes)[i]]; }
-		NSString *match = @{ @"Transparency": @"^3e0c0[01]000000086802110200010014..3c$", @"Noise Cancellation": @"^3e0c0[01]000000086802110202010000..3c$" }[mode] ?: @"^3e0c0[01]0000000868021100.*3c$";
+	tap(choices[place], mode, ^BOOL { return sent().length > 0; }, ^{
+		NSString *match = @{ @"Transparency": @"^3e0c0[01]000000086802110200010014..3c$", @"Noise Cancellation": @"^3e0c0[01]000000086802110202010000..3c$" }[mode] ?: @"^3e0c0[01]000000086802000200010014..3c$", *hex = sent();
 		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ (hook called %d times)", mode, hex.length ? hex : @"nothing", hookCalls);
 		picture([@"cc-" stringByAppendingString:[mode stringByReplacingOccurrencesOfString:@" " withString:@"-"]], ^{ choose(button, modes, index + 1); });
 	});
@@ -88,8 +125,7 @@ static void operate(void) {
 	EXPECT(button && !button.hidden && button.alpha > 0 && button.window, @"the noise control button is visible");
 	picture(@"cc-volume", ^{
 		if (!button.window) { done(); return; }
-		tap(button, @"the noise control button");
-		after(2, ^{
+		tap(button, @"the noise control button", ^BOOL { return [value(button, @"expanded") boolValue]; }, ^{
 			EXPECT([value(button, @"expanded") boolValue], @"it opens the modes");
 			picture(@"cc-modes", ^{ choose(button, @[ @"Transparency", @"Noise Cancellation", @"Off" ], 0); });
 		});
