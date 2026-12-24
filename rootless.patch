@@ -29,7 +29,7 @@ index 3d00731..308eda4 100644
 +THEOS_PACKAGE_SCHEME=rootless
 +
  ARCHS = arm64 arm64e
- $(BUNDLE_NAME)_FILES = SPBRootListController.m SPBSonyListController.m PackageNameHeaderCell.m
+ $(BUNDLE_NAME)_FILES = $(wildcard *.m)
  $(BUNDLE_NAME)_FRAMEWORKS = UIKit BluetoothManager
 
 diff --git a/control b/control

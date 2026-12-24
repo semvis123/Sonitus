@@ -1,157 +1,155 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-	<dict>
-		<key>items</key>
-		<array>
+<dict>
+	<key>title</key>
+	<string>Sonitus</string>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>headerCellClass</key>
+			<string>PackageNameHeaderCell</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>id</key>
+			<string>Enabled</string>
+			<key>key</key>
+			<string>Enabled</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<true/>
+			<key>label</key>
+			<string>Enabled</string>
+			<key>tile</key>
 			<dict>
-				<key>id</key>
-				<string>packageNameHeader</string>
-				<key>cell</key>
-				<string>PSGroupCell</string>
-				<key>headerCellClass</key>
-				<string>PackageNameHeaderCell</string>
-				<key>packageIdentifier</key>
-				<string>com.semvis.sonitus</string>
-				<key>backgroundGradientColors</key>
-				<array>
-					<string>#064A5F</string>
-					<string>#031418</string>
-				</array>
-				<key>footerText</key>
-				<string>Currently supported devices: Sony, Bose and Soundcore (beta). Please contact me using one of the links below if you encounter some issues.</string>
+				<key>color</key>
+				<string>30B955</string>
+				<key>symbol</key>
+				<string>power</string>
 			</dict>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Works with Sony, Bose and Soundcore (beta).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>id</key>
+			<string>HeadphonesList</string>
+			<key>key</key>
+			<string>HeadphonesName</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>detail</key>
+			<string>SPBHeadphonesListController</string>
+			<key>get</key>
+			<string>headphonesName:</string>
+			<key>label</key>
+			<string>Headphones</string>
+			<key>tile</key>
 			<dict>
-				<key>cell</key>
-				<string>PSSwitchCell</string>
-				<key>default</key>
-				<true />
-				<key>defaults</key>
-				<string>com.semvis.sonituspreferences</string>
-				<key>key</key>
-				<string>Enabled</string>
-				<key>label</key>
-				<string>Enabled</string>
-				<key>iconImageSystem</key>
-				<dict>
-					<key>name</key>
-					<string>switch.2</string>
-					<key>tintColor</key>
-					<string>#ffffff</string>
-				</dict>
+				<key>color</key>
+				<string>1F7DF2</string>
+				<key>symbol</key>
+				<string>headphones</string>
 			</dict>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>id</key>
+			<string>SonyOptions</string>
+			<key>detail</key>
+			<string>SPBSonyListController</string>
+			<key>isController</key>
+			<true/>
+			<key>label</key>
+			<string>Sony options</string>
+			<key>tile</key>
 			<dict>
-				<key>id</key>
-				<string>HeadphonesList</string>
-				<key>cell</key>
-				<string>PSLinkListCell</string>
-				<key>defaults</key>
-				<string>com.semvis.sonituspreferences</string>
-				<key>detail</key>
-				<string>PSListItemsController</string>
-				<key>key</key>
-				<string>HeadphonesName</string>
-				<key>label</key>
-				<string>Select your headphones:</string>
-				<key>validTitles</key>
-				<array>
-				</array>
-				<key>validValues</key>
-				<array>
-				</array>
-				<key>iconImageSystem</key>
-				<dict>
-					<key>name</key>
-					<string>headphones</string>
-					<key>tintColor</key>
-					<string>#ffffff</string>
-				</dict>
+				<key>color</key>
+				<string>7D7D85</string>
+				<key>symbol</key>
+				<string>slider.horizontal.3</string>
 			</dict>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>id</key>
+			<string>About</string>
+			<key>label</key>
+			<string>About</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>cellClass</key>
+			<string>SPBRowCell</string>
+			<key>label</key>
+			<string>GitHub</string>
+			<key>detailText</key>
+			<string>Source code</string>
+			<key>accessorySymbol</key>
+			<string>arrow.up.right</string>
+			<key>url</key>
+			<string>https://github.com/semvis123/sonitus</string>
+			<key>tile</key>
 			<dict>
-				<key>cell</key>
-				<string>PSGroupCell</string>
-				<key>label</key>
-				<string>Other settings</string>
-				<key>isStaticText</key>
-				<true/>
-			</dict>
-			<dict>
-				<key>cell</key>
-				<string>PSLinkCell</string>
-				<key>detail</key>
-				<string>SPBSonyListController</string>
-				<key>isController</key>
-				<true/>
-				<key>label</key>
-				<string>Sony specific settings</string>
-				<key>iconImageSystem</key>
-				<dict>
-					<key>name</key>
-					<string>gearshape.2.fill</string>
-					<key>tintColor</key>
-					<string>#ffffff</string>
-				</dict>
-			</dict>
-			<dict>
-				<key>cell</key>
-				<string>PSGroupCell</string>
-				<key>label</key>
-				<string></string>
-				<key>isStaticText</key>
-				<true/>
-				<key>footerAlignment</key>
-				<real>1</real>
-				<key>footerText</key>
-				<string>Semvis © 2021</string>
-			</dict>
-			<dict>
-				<key>cellClass</key>
-				<string>HBTwitterCell</string>
-				<key>label</key>
-				<string>Twitter</string>
-				<key>showAvatar</key>
-				<true/>
-				<key>user</key>
-				<string>semvis123</string>
-			</dict>
-			<dict>
-				<key>cellClass</key>
-				<string>HBLinkTableCell</string>
-				<key>label</key>
-				<string>GitHub</string>
-				<key>subtitle</key>
-				<string>This tweak is fully open-source</string>
-				<key>url</key>
-				<string>https://github.com/semvis123/sonitus</string>
-				<key>icon</key>
+				<key>color</key>
+				<string>3A3A40</string>
+				<key>image</key>
 				<string>github.png</string>
 			</dict>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>cellClass</key>
+			<string>SPBRowCell</string>
+			<key>label</key>
+			<string>Twitter</string>
+			<key>detailText</key>
+			<string>@semvis123</string>
+			<key>accessorySymbol</key>
+			<string>arrow.up.right</string>
+			<key>url</key>
+			<string>https://twitter.com/semvis123</string>
+			<key>tile</key>
 			<dict>
-				<key>cellClass</key>
-				<string>HBLinkTableCell</string>
-				<key>label</key>
-				<string>Discord server</string>
-				<key>subtitle</key>
-				<string>Say hello 👋</string>
-				<key>url</key>
-				<string>https://discord.gg/hHqwhQKk89</string>
-				<key>icon</key>
-				<string>discord.png</string>
+				<key>color</key>
+				<string>1D9BF0</string>
+				<key>symbol</key>
+				<string>at</string>
 			</dict>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>cellClass</key>
+			<string>SPBRowCell</string>
+			<key>label</key>
+			<string>Buy me a coffee</string>
+			<key>accessorySymbol</key>
+			<string>arrow.up.right</string>
+			<key>url</key>
+			<string>https://ko-fi.com/semvis</string>
+			<key>tile</key>
 			<dict>
-				<key>cellClass</key>
-				<string>HBLinkTableCell</string>
-				<key>label</key>
-				<string>Buy me a coffee</string>
-				<key>subtitle</key>
-				<string>Appreciated :)</string>
-				<key>url</key>
-				<string>https://ko-fi.com/semvis</string>
-				<key>icon</key>
+				<key>color</key>
+				<string>E0564F</string>
+				<key>image</key>
 				<string>donate.png</string>
 			</dict>
-		</array>
-		<key>title</key>
-		<string>🎧</string>
-	</dict>
+		</dict>
+	</array>
+</dict>
 </plist>

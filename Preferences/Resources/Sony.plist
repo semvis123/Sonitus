@@ -2,59 +2,73 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>title</key>
+	<string>Sony options</string>
 	<key>items</key>
 	<array>
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Noise Cancellation</string>
 			<key>footerText</key>
-			<string>These settings apply to the Sony headphones launched before the WF-1000XM4.</string>
-			<key>isStaticText</key>
-			<true/>
+			<string>Let some of your surroundings through while noise cancelling is on.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Noise cancelling mode</string>
-		</dict>
-		<dict>
+			<string>PSTitleValueCell</string>
 			<key>id</key>
-			<string>NCValueText</string>
-			<key>cell</key>
-			<string>PSStaticTextCell</string>
+			<string>SonyNCValueText</string>
+			<key>get</key>
+			<string>levelText:</string>
 			<key>label</key>
-			<string>Ambient sound level</string>
+			<string>Ambient sound</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSliderCell</string>
-			<key>cellClass</key>
-			<string>HBDiscreteSliderTableCell</string>
-			<key>default</key>
-			<real>0</real>
-			<key>defaults</key>
-			<string>com.semvis.sonituspreferences</string>
+			<key>id</key>
+			<string>SonyNCValue</string>
 			<key>key</key>
 			<string>SonyNCValue</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<integer>0</integer>
 			<key>min</key>
-			<real>0</real>
+			<integer>0</integer>
 			<key>max</key>
-			<real>20</real>
-			<key>isSegmented</key>
-			<true />
-			<key>segmentCount</key>
-			<real>20</real>
+			<integer>20</integer>
+			<key>isContinuous</key>
+			<true/>
+			<key>leftImageSystem</key>
+			<dict>
+				<key>name</key>
+				<string>speaker.slash.fill</string>
+				<key>pointSize</key>
+				<integer>14</integer>
+				<key>tintColor</key>
+				<string>#8E8E93</string>
+			</dict>
+			<key>rightImageSystem</key>
+			<dict>
+				<key>name</key>
+				<string>speaker.2.fill</string>
+				<key>pointSize</key>
+				<integer>14</integer>
+				<key>tintColor</key>
+				<string>#8E8E93</string>
+			</dict>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
-			<key>default</key>
-			<false />
-			<key>defaults</key>
-			<string>com.semvis.sonituspreferences</string>
 			<key>key</key>
 			<string>SonyFocusOnVoiceNC</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<false/>
 			<key>label</key>
 			<string>Focus on voice</string>
 		</dict>
@@ -62,45 +76,63 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Transparency mode</string>
+			<string>Transparency</string>
 		</dict>
 		<dict>
-			<key>id</key>
-			<string>ASMValueText</string>
 			<key>cell</key>
-			<string>PSStaticTextCell</string>
+			<string>PSTitleValueCell</string>
+			<key>id</key>
+			<string>SonyASMValueText</string>
+			<key>get</key>
+			<string>levelText:</string>
 			<key>label</key>
-			<string>Ambient sound level</string>
-			<key>isStaticText</key>
-			<true/>
+			<string>Ambient sound</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSliderCell</string>
-			<key>default</key>
-			<real>20</real>
-			<key>defaults</key>
-			<string>com.semvis.sonituspreferences</string>
+			<key>id</key>
+			<string>SonyASMValue</string>
 			<key>key</key>
 			<string>SonyASMValue</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<integer>20</integer>
 			<key>min</key>
-			<real>0</real>
+			<integer>0</integer>
 			<key>max</key>
-			<real>20</real>
-			<key>isSegmented</key>
-			<true />
-			<key>segmentCount</key>
-			<real>20</real>
+			<integer>20</integer>
+			<key>isContinuous</key>
+			<true/>
+			<key>leftImageSystem</key>
+			<dict>
+				<key>name</key>
+				<string>speaker.slash.fill</string>
+				<key>pointSize</key>
+				<integer>14</integer>
+				<key>tintColor</key>
+				<string>#8E8E93</string>
+			</dict>
+			<key>rightImageSystem</key>
+			<dict>
+				<key>name</key>
+				<string>speaker.2.fill</string>
+				<key>pointSize</key>
+				<integer>14</integer>
+				<key>tintColor</key>
+				<string>#8E8E93</string>
+			</dict>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
-			<key>default</key>
-			<false />
-			<key>defaults</key>
-			<string>com.semvis.sonituspreferences</string>
 			<key>key</key>
 			<string>SonyFocusOnVoiceASM</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<false/>
 			<key>label</key>
 			<string>Focus on voice</string>
 		</dict>
@@ -108,38 +140,46 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Advanced settings</string>
+			<string>Compatibility</string>
 			<key>footerText</key>
-			<string>Turning off this setting might fix the noise cancelling setting on models that don't support wind reduction.</string>
-			<key>isStaticText</key>
-			<true/>
+			<string>Turn off wind reduction if noise cancelling does not work. WF-1000XM5 mode is only for the WF-1000XM5.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
-			<key>default</key>
-			<false />
-			<key>defaults</key>
-			<string>com.semvis.sonituspreferences</string>
-			<key>key</key>
-			<string>WF1000XM5</string>
-			<key>label</key>
-			<string>WF-1000XM5</string>
-		</dict>
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>default</key>  
-			<true />
-			<key>defaults</key>
-			<string>com.semvis.sonituspreferences</string>
 			<key>key</key>
 			<string>SonyWindReductionSupport</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<true/>
 			<key>label</key>
-			<string>Supports wind reduction</string>
+			<string>Wind reduction</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>WF1000XM5</string>
+			<key>defaults</key>
+			<string>com.semvis.sonituspreferences</string>
+			<key>default</key>
+			<false/>
+			<key>label</key>
+			<string>WF-1000XM5 mode</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>action</key>
+			<string>reset:</string>
+			<key>label</key>
+			<string>Reset Sony options</string>
 		</dict>
 	</array>
-	<key>title</key>
-	<string>Sony</string>
 </dict>
 </plist>

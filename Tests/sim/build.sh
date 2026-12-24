@@ -74,7 +74,7 @@ PLIST
 app=$out/SonitusPanel.app; rm -rf "$app"; mkdir -p "$app/sonitusPreferences.bundle"
 cp -R "$out/Frameworks" "$app/"
 cp -R "$src"/Preferences/Resources/* "$app/sonitusPreferences.bundle/"
-clang -bundle -fmodules "${common[@]}" "$src"/Preferences/*.m -framework UIKit -framework BluetoothManager -framework Preferences \
+clang -bundle -fmodules "${common[@]}" "-DSPB_VERSION=@\"$(sed -n 's/^Version: //p' "$src/control")\"" "$src"/Preferences/*.m -framework UIKit -framework BluetoothManager -framework Preferences \
 	-framework Cephei -framework CepheiPrefs -o "$app/sonitusPreferences.bundle/sonitusPreferences"
 clang -fobjc-arc "$here/panel.m" -framework UIKit -o "$app/SonitusPanel"
 cp "$src/control" "$app/"

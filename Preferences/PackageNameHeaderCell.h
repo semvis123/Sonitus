@@ -1,5 +1,6 @@
-#import <CepheiPrefs/HBPackageNameHeaderCell.h>
-#import "SPBRootListController.h"
+#import <Preferences/PSHeaderFooterView.h>
+#import <Preferences/PSTableCell.h>
 
-@interface PackageNameHeaderCell : HBPackageNameHeaderCell
+// Noise comes in on the left, goes through the icon and leaves quietly on the right, unless Sonitus is off
+@interface PackageNameHeaderCell : PSTableCell <PSHeaderFooterView>
 @end

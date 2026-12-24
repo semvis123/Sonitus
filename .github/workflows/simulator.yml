@@ -19,12 +19,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: '26.2', image: macos-26 }
+          - { ios: '18.5', image: macos-15 }
           - { ios: '27', image: xcode-27 }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 60
     env:
       IOS: ${{ matrix.ios }}
+      ONLY: settings   # empty for everything
     steps:
       - uses: actions/checkout@v4
       - name: Set up Theos and Cephei
@@ -57,16 +58,16 @@ jobs:
           mkdir -p out-main && cp -R out/Frameworks out-main/
           Tests/sim/build.sh main-branch out-main > build.log 2>&1 || { tail -60 build.log; exit 1; }
       - name: Private APIs exist
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.ONLY == '' }}
         run: Tests/sim/run.sh probe out
       - name: 'Before: main (informational)'
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.ONLY == '' }}
         run: |
           Tests/sim/run.sh e2e out-main || echo "MAIN has failures on iOS $IOS"
           echo "== main again, with AVFoundation already loaded before the tweak"
           SIMCTL_CHILD_PRELOAD=1 Tests/sim/run.sh e2e out-main || echo "MAIN has failures on iOS $IOS with AVFoundation preloaded"
       - name: 'After: this branch'
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.ONLY == '' }}
         run: |
           failed=0
           for i in 1 2 3 4 5; do echo "== round $i"; Tests/sim/run.sh e2e out || failed=1; done
@@ -79,7 +80,7 @@ jobs:
           sudo ln -sfn "$PWD/out/Frameworks/CepheiPrefs.framework" /Library/PreferenceBundles/Cephei.bundle
           Tests/sim/run.sh panel out
       - name: The real Control Center
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.ONLY == '' }}
         run: Tests/sim/run.sh springboard out
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

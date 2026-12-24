@@ -68,7 +68,7 @@ if [ "$1" = springboard ]; then
 fi
 
 case $1 in
-	panel) app=SonitusPanel; id=com.semvis.sonitus.panel; variable=PAGE; tag=PANEL; steps="SPBRootListController SPBSonyListController" ;;
+	panel) app=SonitusPanel; id=com.semvis.sonitus.panel; variable=PAGE; tag=PANEL; steps="unpaired main off headphones sony" ;;
 	noise) app=NoiseControl; id=com.semvis.sonitus.noisecontrol; variable=STEP; tag=NOISE; steps="button modes Cancellation Transparency" ;;
 esac
 xcrun simctl install "$udid" "$out/$app.app" || exit 1
@@ -85,6 +85,7 @@ for step in $steps; do
 	xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate "process == \"$app\" AND (eventMessage CONTAINS \"$tag\" OR eventMessage CONTAINS \"exception\" OR eventMessage BEGINSWITH \"trace:\")" | grep -oE "$tag .*|trace: .*|.*exception.*" | cut -c1-500 > step.txt
 	cat step.txt
 	grep -q "$tag FAIL" step.txt && status=1
+	[ "$1" = panel ] && { grep -q "$tag ok" step.txt || { echo "$tag FAIL nothing checked"; status=1; }; }
 done
 for views in "$out"/views-*.txt; do
 	[ -f "$views" ] && { echo "== $(basename "$views")"; cut -c1-420 "$views"; echo "== end"; }

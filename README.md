@@ -36,6 +36,5 @@ For the most part, Sonitus is a drop-in replacement for Sonyfy (for Sony headpho
 \
 &nbsp;
 
-[![Join my Discord server](https://img.shields.io/badge/-Join_my_Discord_server-445283)](https://discord.gg/hHqwhQKk89)
 [![Donate](https://img.shields.io/badge/☕-Buy%20me%20a%20coffee%20%3A%29-064A5F)](https://ko-fi.com/semvis)
 [![Twitter](https://img.shields.io/twitter/follow/semvis123?style=social)](https://twitter.com/semvis123)

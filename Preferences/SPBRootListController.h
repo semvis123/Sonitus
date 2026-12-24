@@ -1,11 +1,9 @@
-#import "spawn.h"
-#import <BluetoothManager/BluetoothManager.h>
-#import <Cephei/HBPreferences.h>
-#import <CepheiPrefs/CepheiPrefs.h>
-#import <Preferences/PSListController.h>
-#import <Preferences/PSSpecifier.h>
+#import "SPBListController.h"
 
-@interface SPBRootListController : HBRootListController
+// posted with an NSNumber when Sonitus is switched on or off
+#define SPBEnabledChanged @"SPBEnabledChanged"
+
+@interface SPBRootListController : SPBListController
 @end
 
 @interface PSSpecifierCustom : PSSpecifier

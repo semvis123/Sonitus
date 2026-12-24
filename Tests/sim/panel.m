@@ -3,16 +3,41 @@
 #import <dlfcn.h>
 #import <objc/runtime.h>
 
-// Cephei asks dpkg about the installed package, which a simulator doesn't have: answer from the package's own control file
-static NSDictionary *controlFields(id self, SEL _cmd, NSArray *names, NSString *package) {
-	NSMutableDictionary *fields = [NSMutableDictionary dictionary];
-	NSString *control = [NSString stringWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"control" ofType:nil] encoding:NSUTF8StringEncoding error:nil];
-	for (NSString *line in [control componentsSeparatedByString:@"\n"]) {
-		NSRange colon = [line rangeOfString:@": "];
-		if (colon.location != NSNotFound && [names containsObject:[line substringToIndex:colon.location]]) fields[[line substringToIndex:colon.location]] = [line substringFromIndex:NSMaxRange(colon)];
+#import <objc/message.h>
+
+@interface SonitusTestDevice : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic) BOOL connected;
+@end
+@implementation SonitusTestDevice
+@end
+
+// the simulator has no Bluetooth: made-up paired headphones
+@interface SonitusTestBluetooth : NSObject
+@end
+@implementation SonitusTestBluetooth
+- (NSArray *)pairedDevices {
+	NSMutableArray *devices = [NSMutableArray array];
+	if ([NSProcessInfo.processInfo.environment[@"PAGE"] isEqualToString:@"unpaired"]) return devices;
+	for (NSString *name in @[ @"Bose QC 35 II", @"WH-1000XM3", @"Soundcore Life Q30" ]) {
+		SonitusTestDevice *device = [SonitusTestDevice new];
+		device.name = name; device.connected = [name hasPrefix:@"WH"];
+		[devices addObject:device];
 	}
-	return fields;
+	return devices;
 }
+@end
+static id testBluetooth(id self, SEL _cmd) { static id shared; return shared = shared ?: [SonitusTestBluetooth new]; }
+
+@interface NSObject (Settings)
+- (id)specifierForID:(NSString *)identifier;
+- (NSIndexPath *)indexPathForSpecifier:(id)specifier;
+- (id)readPreferenceValue:(id)specifier;
+- (NSArray *)specifiers;
+- (UIControl *)control;
+@end
+
+#define CHECK(condition, ...) NSLog(@"PANEL %@ %@", (condition) ? @"ok  " : @"FAIL", [NSString stringWithFormat:__VA_ARGS__])
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @end
@@ -29,20 +54,77 @@ static NSDictionary *controlFields(id self, SEL _cmd, NSArray *names, NSString *
 	NSBundle *bundle = [NSBundle bundleWithPath:[NSBundle.mainBundle pathForResource:@"sonitusPreferences" ofType:@"bundle"]];
 	NSError *error;
 	if (![bundle loadAndReturnError:&error]) { NSLog(@"PANEL could not load: %@", error); exit(1); }
-	Method getFields = class_getClassMethod(NSClassFromString(@"HBPackageUtils"), NSSelectorFromString(@"getFields:forPackage:"));
-	if (getFields) method_setImplementation(getFields, (IMP)controlFields); else NSLog(@"PANEL no HBPackageUtils");
-	NSString *page = NSProcessInfo.processInfo.environment[@"PAGE"];
+	method_setImplementation(class_getClassMethod(NSClassFromString(@"BluetoothManager"), NSSelectorFromString(@"sharedInstance")), (IMP)testBluetooth);
 	UIViewController *root = [[bundle principalClass] new];
 	UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:root];
-	if (page && ![root isKindOfClass:NSClassFromString(page)]) [navigation pushViewController:[NSClassFromString(page) new] animated:NO];
 	self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
 	// Settings is a split view too, which on an iPhone puts this navigation controller inside another one
 	UISplitViewController *split = [UISplitViewController new];
 	split.viewControllers = @[ [[UINavigationController alloc] initWithRootViewController:[UIViewController new]], navigation ];
 	self.window.rootViewController = split;
 	[self.window makeKeyAndVisible];
-	NSLog(@"PANEL loaded %@ in %@ in %@", navigation.topViewController, navigation, navigation.navigationController);
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self printText:self.window]; });
+	NSLog(@"PANEL loaded %@", root);
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self use:navigation page:NSProcessInfo.processInfo.environment[@"PAGE"]]; });
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 9 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self printText:self.window]; });
+}
+
+static UITableView *tableOf(UIViewController *page) { return [page valueForKey:@"table"]; }
+static UITableViewCell *cellOf(id page, id specifier) { return [tableOf(page) cellForRowAtIndexPath:[page indexPathForSpecifier:specifier]]; }
+static void tapRow(id page, id specifier) { [page tableView:tableOf(page) didSelectRowAtIndexPath:[page indexPathForSpecifier:specifier]]; }
+static id named(id page, NSString *name) {
+	for (id specifier in [page specifiers]) if ([[specifier valueForKey:@"name"] isEqual:name]) return specifier;
+	return nil;
+}
+static void later(double seconds, dispatch_block_t block) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, seconds * NSEC_PER_SEC), dispatch_get_main_queue(), block); }
+
+- (void)use:(UINavigationController *)navigation page:(NSString *)page {
+	id root = navigation.viewControllers.firstObject;
+	id headphones = [root specifierForID:@"HeadphonesList"];
+	NSString *(^shown)(void) = ^{ return cellOf(root, headphones).detailTextLabel.text; };
+	UISwitch *enabled = (UISwitch *)[cellOf(root, [root specifierForID:@"Enabled"]) control];
+
+	if ([page isEqualToString:@"main"]) {
+		CHECK(enabled.on, @"enabled at first");
+		CHECK([shown() isEqual:@"WH-1000XM3"], @"headphones row shows %@", shown());
+		for (NSString *name in @[ @"GitHub", @"Twitter", @"Buy me a coffee" ]) {
+			UITableViewCell *cell = cellOf(root, named(root, name));
+			CHECK([cell isKindOfClass:NSClassFromString(@"SPBRowCell")] && cell.accessoryView, @"%@ row, text %@", name, cell.detailTextLabel.text);
+		}
+	} else if ([page isEqualToString:@"off"]) {
+		enabled.on = NO; [enabled sendActionsForControlEvents:UIControlEventValueChanged];
+		CHECK(![[root readPreferenceValue:[root specifierForID:@"Enabled"]] boolValue], @"switching off is saved");
+		CHECK(![[cellOf(root, headphones) valueForKey:@"cellEnabled"] boolValue], @"the headphones row is dimmed");
+		later(8.5, ^{ enabled.on = YES; [enabled sendActionsForControlEvents:UIControlEventValueChanged]; }); // after the picture, for the next page
+	} else if ([page isEqualToString:@"unpaired"]) {
+		CHECK([shown() isEqual:@"None paired"], @"headphones row shows %@", shown());
+		tapRow(root, headphones);
+	} else if ([page isEqualToString:@"headphones"]) {
+		tapRow(root, headphones);
+		later(1.5, ^{
+			id list = navigation.topViewController;
+			CHECK([list isKindOfClass:NSClassFromString(@"SPBHeadphonesListController")], @"tapping it opens %@", list);
+			tapRow(list, named(list, @"Bose QC 35 II"));
+			CHECK([[root readPreferenceValue:headphones] isEqual:@"Bose QC 35 II"], @"choosing others is saved: %@", [root readPreferenceValue:headphones]);
+			[navigation popViewControllerAnimated:NO];
+			later(1, ^{
+				CHECK([shown() isEqual:@"Bose QC 35 II"], @"headphones row then shows %@", shown());
+				tapRow(root, headphones);
+				later(1, ^{ tapRow(navigation.topViewController, named(navigation.topViewController, @"WH-1000XM3")); });
+			});
+		});
+	} else if ([page isEqualToString:@"sony"]) {
+		tapRow(root, [root specifierForID:@"SonyOptions"]);
+		later(1.5, ^{
+			id sony = navigation.topViewController;
+			NSString *(^level)(void) = ^{ return cellOf(sony, [sony specifierForID:@"SonyNCValueText"]).detailTextLabel.text; };
+			CHECK([level() isEqual:@"None"], @"level at first: %@", level());
+			UISlider *slider = (UISlider *)[cellOf(sony, [sony specifierForID:@"SonyNCValue"]) control];
+			for (NSNumber *value in @[ @2.2, @5.6, @7.4 ]) { slider.value = value.floatValue; [slider sendActionsForControlEvents:UIControlEventValueChanged]; }
+			CHECK([level() isEqual:@"7"] && [[sony readPreferenceValue:[sony specifierForID:@"SonyNCValue"]] isEqual:@7], @"level after dragging to 7.4: %@, saved %@", level(), [sony readPreferenceValue:[sony specifierForID:@"SonyNCValue"]]);
+			tapRow(sony, named(sony, @"Reset Sony options"));
+			later(1, ^{ CHECK([level() isEqual:@"None"] && [[sony readPreferenceValue:[sony specifierForID:@"SonyNCValue"]] isEqual:@0], @"level after reset: %@", level()); });
+		});
+	}
 }
 
 // what is on screen, as text
