@@ -133,6 +133,17 @@ static id send(id target, const char *sel) {
 	SEL s = sel_registerName(sel);
 	return [target respondsToSelector:s] ? ((id (*)(id, SEL))objc_msgSend)(target, s) : nil;
 }
+// Stands in where the simulator has no audio context: answers nil / 0 to everything a real one can be asked
+@interface EmptyContext : NSObject
+@end
+@implementation EmptyContext
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel { return [super methodSignatureForSelector:sel] ?: [objc_getClass("AVOutputContext") instanceMethodSignatureForSelector:sel]; }
+- (void)forwardInvocation:(NSInvocation *)invocation {
+	uint8_t zero[64] = {};
+	if (invocation.methodSignature.methodReturnLength) [invocation setReturnValue:zero];
+}
+@end
+
 // ---- the system's route controller, with our headphones as the current output ----
 static id fakeRoute, fakeAsset;
 static id currentRoute(id self, SEL _cmd) { return fakeRoute; }
@@ -152,7 +163,10 @@ static id routeController(AVOutputDevice *avDevice) {
 		for (NSString *shared in @[ @"sharedSystemAudioContext", @"outputContext", @"auxiliaryOutputContext", @"sharedAudioPresentationOutputContext", @"iTunesAudioContext" ]) {
 			if ((context = send(objc_getClass("AVOutputContext"), shared.UTF8String))) { NSLog(@"using +[AVOutputContext %@]", shared); break; }
 		}
-		if (!context) CFBridgingRetain(context = subclassInstance("AVOutputContext", @{}));
+		if (!context) context = create("AVOutputContext", "init", nil, nil);
+		if (!context) context = [EmptyContext new];
+		NSLog(@"output context %@", context);
+		CFBridgingRetain(context);
 		mrDevice = create(cls, "initWithAVOutputDevice:outputContext:", avDevice, context);
 	} else {
 		for (NSString *init in @[ @"initWithAVOutputDevice:", @"initWithAVOutputDevice:sourceInfo:" ]) {
