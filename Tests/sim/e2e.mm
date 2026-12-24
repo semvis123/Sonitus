@@ -29,23 +29,6 @@ int main(int argc, char **argv) {
 
 		connectFakeAccessory();
 
-		// The code behind Control Center's noise control button
-		id controller = sendWith([objc_getClass("MRUListeningModeController") alloc], "initWithOutputDeviceRouteController:", routeController(ours));
-		[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
-		NSArray *offered = send(controller, "availablePrimaryListeningModes");
-		EXPECT([[NSSet setWithArray:offered ?: @[]] isEqual:([NSSet setWithObjects:kNormal, kNC, kTransparency, nil])], @"Control Center offers all three modes: %@", [offered componentsJoinedByString:@", "]);
-		EXPECT([send(controller, "primaryListeningMode") isEqual:kNormal], @"Control Center shows Off as current: %@", send(controller, "primaryListeningMode"));
-
-		struct { NSString *mode, *match; } switches[] = { { kNC, @"^0106020101$" }, { kTransparency, @"^0106020103$" }, { kNormal, @"^0106020100$" } };
-		for (auto &c : switches) {
-			protocolName = @"com.bose.bmap";
-			((void (*)(id, SEL, id, id))objc_msgSend)(controller, sel_registerName("setPrimaryListeningMode:completion:"), c.mode, ^{});
-			NSString *hex = received(4);
-			EXPECT([hex rangeOfString:c.match options:NSRegularExpressionSearch].location != NSNotFound, @"Control Center switches to %@ -> %@ (called on the %@ thread)",
-				[c.mode substringFromIndex:35], hex.length ? hex : @"nothing arrived", hookRanOnMainThread ? @"main" : @"background");
-			closeSession();
-		}
-
 		// frame = 3e | payload | checksum | 3c. Byte 2 is a sequence bit, so the Sony frames are compared without it and the checksum.
 		struct { NSString *protocol, *mode, *match; } cases[] = {
 			{ @"com.bose.bmap",  kNC,           @"^0106020101$" },
@@ -74,6 +57,35 @@ int main(int argc, char **argv) {
 				closeSession();
 			}
 		}
+
+		// The code behind Control Center's noise control button
+		@try {
+			protocolName = @"com.bose.bmap";
+			[ours setCurrentBluetoothListeningMode:kNormal error:nil];
+			received(4);
+			closeSession();
+			id route = routeController(ours);
+			if (!objc_getClass("MRUListeningModeController")) {
+				printf("--    this iOS has no separate noise control class, its volume screen is tested by the app\n%d failure(s)\n", failures);
+				return failures ? 1 : 0;
+			}
+			id controller = sendWith([objc_getClass("MRUListeningModeController") alloc], "initWithOutputDeviceRouteController:", route);
+			[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
+			NSArray *offered = send(controller, "availablePrimaryListeningModes");
+			EXPECT([[NSSet setWithArray:offered ?: @[]] isEqual:([NSSet setWithObjects:kNormal, kNC, kTransparency, nil])], @"Control Center offers all three modes: %@", [offered componentsJoinedByString:@", "]);
+			EXPECT([send(controller, "primaryListeningMode") isEqual:kNormal], @"Control Center shows Off as current: %@", send(controller, "primaryListeningMode"));
+
+			struct { NSString *mode, *match; } switches[] = { { kNC, @"^0106020101$" }, { kTransparency, @"^0106020103$" }, { kNormal, @"^0106020100$" } };
+			for (auto &c : switches) {
+				protocolName = @"com.bose.bmap";
+				((void (*)(id, SEL, id, id))objc_msgSend)(controller, sel_registerName("setPrimaryListeningMode:completion:"), c.mode, ^{});
+				NSString *hex = received(4);
+				EXPECT([hex rangeOfString:c.match options:NSRegularExpressionSearch].location != NSNotFound, @"Control Center switches to %@ -> %@ (called on the %@ thread)",
+					[c.mode substringFromIndex:35], hex.length ? hex : @"nothing arrived", hookRanOnMainThread ? @"main" : @"background");
+				closeSession();
+			}
+		} @catch (NSException *e) { EXPECT(NO, @"Control Center code threw %@", e.reason); }
+
 		printf("%d failure(s)\n", failures);
 	}
 	return failures ? 1 : 0;

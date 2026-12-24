@@ -16,11 +16,6 @@ static void labels(UIView *view, NSMutableArray *found) {
 	for (UIView *child in view.subviews) labels(child, found);
 }
 
-static UIViewController *build(const char *cls, id audioController) {
-	id object = [objc_getClass(cls) alloc];
-	return sendWith(object, "initWithAudioModuleController:", audioController);
-}
-
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UIViewController *volume, *background;
@@ -30,9 +25,16 @@ static UIViewController *build(const char *cls, id audioController) {
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
 	protocolName = @"jp.co.sony.songpal.mdr.link";
 	connectFakeAccessory();
-	id audioController = sendWith([objc_getClass("MRUAudioModuleController") alloc], "initWithOutputDeviceRouteController:", routeController(device(@"WH-1000XM3")));
-	self.background = build("MRUVolumeBackgroundViewController", audioController);
-	self.volume = build("MRUVolumeViewController", audioController);
+	id route = routeController(device(@"WH-1000XM3")), audioController = nil;
+	id background = [objc_getClass("MRUVolumeBackgroundViewController") alloc], volume = [objc_getClass("MRUVolumeViewController") alloc];
+	if (Class c = objc_getClass("MRUAudioModuleController")) {
+		audioController = sendWith([c alloc], "initWithOutputDeviceRouteController:", route);
+		self.background = sendWith(background, "initWithAudioModuleController:", audioController);
+		self.volume = sendWith(volume, "initWithAudioModuleController:", audioController);
+	} else {   // iOS 15
+		self.background = sendWith(background, "initWithOutputDeviceRouteController:", route);
+		self.volume = sendWith(volume, "initWithVolumeController:", [objc_getClass("MRUSystemVolumeController") new]);
+	}
 	REPORT(@"audio %@, background %@, volume %@", audioController, self.background, self.volume);
 
 	self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];

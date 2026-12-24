@@ -102,10 +102,20 @@ static id routeController(AVOutputDevice *avDevice) {
 		@"/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls" ]) {
 		if (!dlopen(path.UTF8String, RTLD_NOW)) NSLog(@"could not load %@: %s", path, dlerror());
 	}
-	id context = send(objc_getClass("AVOutputContext"), "sharedSystemAudioContext");
-	NSLog(@"output context: %@", context);
-	if (!context) CFBridgingRetain(context = subclassInstance("AVOutputContext", @{}));
-	id mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([objc_getClass("MRAVConcreteOutputDevice") alloc], sel_registerName("initWithAVOutputDevice:outputContext:"), avDevice, context);
+	Class mrClass = objc_getClass("MRAVConcreteOutputDevice");
+	SEL withContext = sel_registerName("initWithAVOutputDevice:outputContext:"), withoutContext = sel_registerName("initWithAVOutputDevice:");
+	id mrDevice = nil;
+	if ([mrClass instancesRespondToSelector:withContext]) {   // newer iOS insists on a context
+		id context = send(objc_getClass("AVOutputContext"), "sharedSystemAudioContext");
+		if (!context) CFBridgingRetain(context = subclassInstance("AVOutputContext", @{}));
+		mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([mrClass alloc], withContext, avDevice, context);
+	} else if ([mrClass instancesRespondToSelector:withoutContext]) {
+		mrDevice = ((id (*)(id, SEL, id))objc_msgSend)([mrClass alloc], withoutContext, avDevice);
+	} else {
+		unsigned count = 0;
+		Method *methods = class_copyMethodList(mrClass, &count);
+		for (unsigned i = 0; i < count; i++) if (strstr(sel_getName(method_getName(methods[i])), "init")) NSLog(@"MRAVConcreteOutputDevice has %s", sel_getName(method_getName(methods[i])));
+	}
 	fakeRoute = sendWith([objc_getClass("MPAVOutputDeviceRoute") alloc], "initWithOutputDevices:", mrDevice ? @[ mrDevice ] : @[]);
 	fakeAsset = sendWith([objc_getClass("MRUOutputDeviceAsset") alloc], "initWithOutputDeviceRoute:", fakeRoute);
 

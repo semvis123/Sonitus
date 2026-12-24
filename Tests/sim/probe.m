@@ -29,7 +29,7 @@ int main(void) {
 		// AVFoundation alone must bring AVOutputDevice in, wherever the OS currently keeps it
 		load(@"AVFoundation");
 		printf("AVOutputDevice after AVFoundation only: %s\n", objc_getClass("AVOutputDevice") ? "yes" : "NO");
-		for (NSString *name in @[@"ExternalAccessory", @"BluetoothManager", @"MediaControls", @"Preferences"]) load(name);
+		for (NSString *name in @[@"ExternalAccessory", @"BluetoothManager", @"Preferences"]) load(name);
 
 		check("AVOutputDevice", NO, "availableBluetoothListeningModes");
 		check("AVOutputDevice", NO, "currentBluetoothListeningMode");
@@ -46,9 +46,6 @@ int main(void) {
 		check("PSListController", NO, "loadSpecifiersFromPlistName:target:");
 		check("PSListController", NO, "specifierForID:");
 		check("PSSpecifier", NO, "setValues:titles:");
-		check("MRUListeningModeController", NO, "setPrimaryListeningMode:completion:");
-		check("MRUVolumeBackgroundViewController", NO, "initWithAudioModuleController:");
-
 	}
 	return missing ? 1 : 0;
 }
