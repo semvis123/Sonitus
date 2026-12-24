@@ -12,10 +12,13 @@ static void closeSession(void) {
 
 int main(int argc, char **argv) {
 	@autoreleasepool {
+		setvbuf(stdout, NULL, _IONBF, 0);
 		printf("%s\n", NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
+		if (getenv("PRELOAD")) dlopen("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", RTLD_NOW);
 		if (!dlopen(argv[1], RTLD_NOW)) { printf("FAIL  tweak did not load: %s\n", dlerror()); return 1; }
 
 		Class dev = objc_getClass("AVOutputDevice");
+		if (!dev) { printf("FAIL  AVOutputDevice was not loaded when the tweak was injected, so nothing is hooked\n"); return 1; }
 		Dl_info info = {};
 		dladdr((void *)class_getMethodImplementation(dev, @selector(availableBluetoothListeningModes)), &info);
 		EXPECT(info.dli_fname && strstr(info.dli_fname, "Sonitus"), @"AVOutputDevice is hooked (class from %s, method from %s)", class_getImageName(dev) ?: "?", info.dli_fname ?: "?");

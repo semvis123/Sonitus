@@ -59,13 +59,20 @@ jobs:
         run: Tests/sim/run.sh probe out
       - name: 'Before: main (informational)'
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: Tests/sim/run.sh e2e out-main || echo "main has failures on iOS $IOS"
+        run: |
+          Tests/sim/run.sh e2e out-main || echo "MAIN has failures on iOS $IOS"
+          echo "== main again, with AVFoundation already loaded before the tweak"
+          SIMCTL_CHILD_PRELOAD=1 Tests/sim/run.sh e2e out-main || echo "MAIN has failures on iOS $IOS with AVFoundation preloaded"
       - name: 'After: this branch'
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: Tests/sim/run.sh e2e out
       - name: Settings panel screenshots
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: Tests/sim/run.sh panel out
+        run: |
+          # where Cephei looks for its texts and images on a device
+          sudo mkdir -p /Library/PreferenceBundles
+          sudo ln -sfn "$PWD/out/Frameworks/CepheiPrefs.framework" /Library/PreferenceBundles/Cephei.bundle
+          Tests/sim/run.sh panel out
       - name: Control Center noise control screenshots
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: Tests/sim/run.sh noise out

@@ -102,7 +102,10 @@ static id routeController(AVOutputDevice *avDevice) {
 		@"/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls" ]) {
 		if (!dlopen(path.UTF8String, RTLD_NOW)) NSLog(@"could not load %@: %s", path, dlerror());
 	}
-	id mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([objc_getClass("MRAVConcreteOutputDevice") alloc], sel_registerName("initWithAVOutputDevice:outputContext:"), avDevice, nil);
+	id context = send(objc_getClass("AVOutputContext"), "sharedSystemAudioContext");
+	NSLog(@"output context: %@", context);
+	if (!context) CFBridgingRetain(context = subclassInstance("AVOutputContext", @{}));
+	id mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([objc_getClass("MRAVConcreteOutputDevice") alloc], sel_registerName("initWithAVOutputDevice:outputContext:"), avDevice, context);
 	fakeRoute = sendWith([objc_getClass("MPAVOutputDeviceRoute") alloc], "initWithOutputDevices:", mrDevice ? @[ mrDevice ] : @[]);
 	fakeAsset = sendWith([objc_getClass("MRUOutputDeviceAsset") alloc], "initWithOutputDeviceRoute:", fakeRoute);
 

@@ -37,5 +37,8 @@ for step in $steps; do
 	cat step.txt
 	grep -q "$tag FAIL" step.txt && status=1
 done
-find ~/Library/Logs/DiagnosticReports -name "$app*" -exec sh -c 'sed -n "1,120p" "$1" | cut -c1-400' _ {} \; | head -150
+for report in $(find ~/Library/Logs/DiagnosticReports -name "$app*.ips"); do
+	echo "crash: $(basename "$report")"
+	tail -n +2 "$report" | jq -r '. as $r | (.lastExceptionBacktrace // .threads[.faultingThread].frames)[:14][] | "   " + (($r.usedImages[.imageIndex].name // "?") + " " + (.symbol // (.imageOffset | tostring)))'
+done
 exit $status
