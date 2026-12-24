@@ -46,7 +46,7 @@ jobs:
           df -h / | tail -1
           xcrun simctl list > /dev/null   # starts the simulator service
           if [ "$IOS" = 15.5 ]; then      # only offered in the older package format
-            brew install -q xcodesorg/made/xcodes
+            command -v xcodes || brew install -q xcodes
             sudo xcodes runtimes install "iOS $IOS" | tr '\r' '\n' | tail -3
           else
             xcodebuild -downloadPlatform iOS -buildVersion "$IOS" | tr '\r' '\n' | tail -3

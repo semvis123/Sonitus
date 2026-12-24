@@ -82,7 +82,13 @@ int main(int argc, char **argv) {
 				printf("--    this iOS has no separate noise control class, its volume screen is tested by the app\n%d failure(s)\n", failures);
 				return failures ? 1 : 0;
 			}
-			id controller = create("MRUListeningModeController", "initWithOutputDeviceRouteController:", route, nil);
+			// from the object Control Center creates, which also connects the service that decides whether Off is allowed
+			id module = objc_getClass("MRUAudioModuleController") ? create("MRUAudioModuleController", "initWithOutputDeviceRouteController:", route, nil) : nil;
+			id controller = send(module, "listeningModeController") ?: create("MRUListeningModeController", "initWithOutputDeviceRouteController:", route, nil);
+			id service = send(controller, "hearingServiceController");
+			SEL offAllowed = sel_registerName("primaryListeningModeOffAllowed");
+			printf("      module %s, hearing service %s, Off allowed: %s\n", [module description].UTF8String ?: "none", [service description].UTF8String ?: "none",
+				[service respondsToSelector:offAllowed] ? (((BOOL (*)(id, SEL))objc_msgSend)(service, offAllowed) ? "yes" : "no") : "not asked on this iOS");
 			[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
 			// a list and a string, or one object that describes both, depending on the version
 			NSString *shown = [NSString stringWithFormat:@"available: %@, current: %@", [send(controller, "availablePrimaryListeningModes") componentsJoinedByString:@" "], send(controller, "primaryListeningMode")];

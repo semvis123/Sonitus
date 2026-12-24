@@ -101,13 +101,37 @@ static id create(const char *cls, const char *init, id a, id b) {
 	return (__bridge_transfer id)((void *(*)(void *, SEL, void *, void *))objc_msgSend)(raw, sel_registerName(init), (__bridge void *)a, (__bridge void *)b);
 }
 
+// answers nil / 0 to what another class can be asked
+static NSMethodSignature *borrowedSignature(id self, SEL _cmd, SEL sel) {
+	Class c = object_getClass(self);
+	return [c instanceMethodSignatureForSelector:sel] ?: [objc_getAssociatedObject(c, "like") instanceMethodSignatureForSelector:sel];
+}
+static void answerZero(id self, SEL _cmd, NSInvocation *invocation) {
+	uint8_t zero[64] = {};
+	if (invocation.methodSignature.methodReturnLength) [invocation setReturnValue:zero];
+}
+static id newLike(const char *superName, const char *like) {
+	NSString *name = [NSString stringWithFormat:@"Quiet%s", like];
+	Class c = objc_getClass(name.UTF8String);
+	if (!c && objc_getClass(superName)) {
+		c = objc_allocateClassPair(objc_getClass(superName), name.UTF8String, 0);
+		class_addMethod(c, @selector(methodSignatureForSelector:), (IMP)borrowedSignature, "@@::");
+		class_addMethod(c, @selector(forwardInvocation:), (IMP)answerZero, "v@:@");
+		objc_registerClassPair(c);
+		objc_setAssociatedObject(c, "like", objc_getClass(like), OBJC_ASSOCIATION_ASSIGN);
+	}
+	return [c new];
+}
+
+static long long bluetooth(id self, SEL _cmd) { return 1; }
 static BOOL sameObject(id self, SEL _cmd, id other) { return self == other; }
 
-// a real AVOutputDevice backed by Apple's local device, that calls itself something else
+// a real AVOutputDevice backed by Apple's local device, that says it is a Bluetooth device with another name
 static AVOutputDevice *device(NSString *name) {
 	Class c = fakeClass("AVOutputDevice", @{ @"name": IMPV(fakeName), @"ID": IMPV(fakeID) });
 	class_addMethod(c, @selector(isEqual:), (IMP)sameObject, "B@:@");
-	id impl = [objc_getClass("AVLocalOutputDeviceImpl") new], d = nil;
+	class_addMethod(c, sel_registerName("deviceType"), (IMP)bluetooth, "q@:");
+	id impl = newLike("AVLocalOutputDeviceImpl", "AVFigRouteDescriptorOutputDeviceImpl"), d = nil;
 	for (NSString *init in @[ @"initWithOutputDeviceImpl:commChannelManager:", @"initWithOutputDeviceImpl:" ]) {
 		if (impl && !d && [c instancesRespondToSelector:NSSelectorFromString(init)]) d = create(class_getName(c), init.UTF8String, impl, nil);
 	}
@@ -158,17 +182,6 @@ static id send(id target, const char *sel) {
 	SEL s = sel_registerName(sel);
 	return [target respondsToSelector:s] ? ((id (*)(id, SEL))objc_msgSend)(target, s) : nil;
 }
-// Stands in where the simulator has no audio context: answers nil / 0 to everything a real one can be asked
-@interface EmptyContext : NSObject
-@end
-@implementation EmptyContext
-- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel { return [super methodSignatureForSelector:sel] ?: [objc_getClass("AVOutputContext") instanceMethodSignatureForSelector:sel]; }
-- (void)forwardInvocation:(NSInvocation *)invocation {
-	uint8_t zero[64] = {};
-	if (invocation.methodSignature.methodReturnLength) [invocation setReturnValue:zero];
-}
-@end
-
 // ---- the system's route controller, with our headphones as the current output ----
 static id fakeRoute, fakeAsset;
 static id currentRoute(id self, SEL _cmd) { return fakeRoute; }
@@ -189,7 +202,7 @@ static id routeController(AVOutputDevice *avDevice) {
 			if ((context = send(objc_getClass("AVOutputContext"), shared.UTF8String))) { NSLog(@"using +[AVOutputContext %@]", shared); break; }
 		}
 		if (!context) context = create("AVOutputContext", "init", nil, nil);
-		if (!context) context = [EmptyContext new];
+		if (!context) context = newLike("NSObject", "AVOutputContext");
 		NSLog(@"output context %@", context);
 		CFBridgingRetain(context);
 		mrDevice = create(cls, "initWithAVOutputDevice:outputContext:", avDevice, context);

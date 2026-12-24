@@ -125,9 +125,14 @@ static void labels(UIView *view, NSMutableArray *found) {
 }
 @end
 
+static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@", e.reason); }
+
 int main(int argc, char **argv) {
 	@autoreleasepool {
-		dlopen("/System/Library/PrivateFrameworks/ControlCenterUIKit.framework/ControlCenterUIKit", RTLD_NOW);
+		NSSetUncaughtExceptionHandler(uncaught);
+		// the Control Center module that owns this screen, brings in everything the screen needs
+		if (!dlopen("/System/Library/ControlCenter/Bundles/MediaControlsAudioModule.bundle/MediaControlsAudioModule", RTLD_NOW)) REPORT(@"audio module: %s", dlerror());
+		dlopen("/System/Library/PrivateFrameworks/ControlCenterUI.framework/ControlCenterUI", RTLD_NOW);
 		dlopen("/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls", RTLD_NOW);
 		NSString *tweak = [NSBundle.mainBundle pathForResource:@"Sonitus" ofType:@"dylib"];
 		if (!dlopen(tweak.UTF8String, RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
