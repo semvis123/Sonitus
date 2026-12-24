@@ -35,6 +35,12 @@ clang -dynamiclib -std=c++17 -lc++ "${common[@]}" "$out/Tweak.mm" "$src"/{Sessio
 clang -fobjc-arc "$here/probe.m" -framework Foundation -o "$out/probe"
 clang -std=c++17 -lc++ "${common[@]}" "$here/e2e.mm" -framework Foundation -framework ExternalAccessory -o "$out/e2e"
 
+# the real SpringBoard, only for this branch
+if [ -f "$here/springboard.mm" ]; then
+	clang -dynamiclib "-DDIR=\"$out\"" "$here/loader.c" -o "$out/loader.dylib"
+	clang -dynamiclib -std=c++17 -lc++ "${common[@]}" "-DDIR=\"$out\"" "$here/springboard.mm" -framework UIKit -framework QuartzCore -framework Foundation -framework ExternalAccessory -o "$out/springboard.dylib"
+fi
+
 # finish_app <app> <executable> <bundle id>
 finish_app() {
 	cat > "$1/Info.plist" <<PLIST

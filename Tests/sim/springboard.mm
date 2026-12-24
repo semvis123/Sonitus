@@ -1,0 +1,149 @@
+// Runs inside the simulator's SpringBoard, like the tweak on a device: connects the fake headphones, opens the real
+// Control Center, expands the volume module and switches modes with Apple's noise control button.
+#import <UIKit/UIKit.h>
+#import "fakes.h"
+
+static void report(NSString *line) {
+	FILE *log = fopen(DIR "/cc.log", "a");
+	if (log) { fprintf(log, "%s\n", line.UTF8String); fclose(log); }
+}
+#define REPORT(...) report([NSString stringWithFormat:__VA_ARGS__])
+#define EXPECT(cond, ...) REPORT(@"%@ %@", (cond) ? @"ok  " : @"FAIL", [NSString stringWithFormat:__VA_ARGS__])
+
+static id value(id object, NSString *key) {
+	@try { return [object valueForKey:key]; } @catch (NSException *e) { REPORT(@"no %@ on %@", key, [object class]); return nil; }
+}
+static void after(double seconds, void (^block)(void)) { [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) { block(); }]; }
+
+// run.sh takes the picture and says when it has
+static void picture(NSString *name, void (^next)(void)) {
+	[name writeToFile:@DIR "/cc.picture" atomically:YES encoding:NSUTF8StringEncoding error:nil];
+	[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
+		if ([NSFileManager.defaultManager fileExistsAtPath:@DIR "/cc.picture"]) return;
+		[timer invalidate];
+		next();
+	}];
+}
+static void done(void) { REPORT(@"done"); }
+
+static void controllers(UIViewController *controller, NSMutableArray *found) {
+	if (!controller || [found containsObject:controller]) return;
+	[found addObject:controller];
+	for (UIViewController *child in controller.childViewControllers) controllers(child, found);
+	controllers(controller.presentedViewController, found);
+}
+static NSArray<UIViewController *> *onScreen(NSString *cls) {
+	NSMutableArray *found = [NSMutableArray array], *result = [NSMutableArray array];
+	for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+		if ([scene isKindOfClass:UIWindowScene.class]) for (UIWindow *window in ((UIWindowScene *)scene).windows) controllers(window.rootViewController, found);
+	}
+	id shared = value(send(objc_getClass("SBControlCenterController"), "sharedInstance"), @"viewController") ?: value(value(send(objc_getClass("SBControlCenterCoordinator"), "sharedInstance"), @"embeddedDisplayControlCenterController"), @"viewController");
+	controllers(shared, found);
+	for (id controller in found) if ([controller isKindOfClass:NSClassFromString(cls)]) [result addObject:controller];
+	return result;
+}
+static NSArray<UIView *> *views(UIView *root, NSString *cls) {
+	NSMutableArray<UIView *> *all = [NSMutableArray arrayWithObject:root], *result = [NSMutableArray array];
+	for (NSUInteger i = 0; i < all.count; i++) {
+		[all addObjectsFromArray:all[i].subviews];
+		if ([all[i] isKindOfClass:NSClassFromString(cls)]) [result addObject:all[i]];
+	}
+	return result;
+}
+
+static void tap(UIControl *control, NSString *name) {
+	UIView *hit = [control.window hitTest:[control convertPoint:CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds)) toView:nil] withEvent:nil];
+	EXPECT(hit == control || [hit isDescendantOfView:control], @"a tap on %@ reaches it (hits %@)", name, hit.class);
+	[control sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+static void choose(UIControl *button, NSArray<NSString *> *modes, NSUInteger index) {
+	if (index == modes.count) { done(); return; }
+	NSString *mode = modes[index];
+	NSArray *titles = [value(button, @"options") valueForKey:@"title"];
+	NSArray<UIControl *> *choices = value(button, @"buttons");
+	NSUInteger place = [titles indexOfObject:mode];
+	EXPECT(place < choices.count, @"%@ is one of %@", mode, [titles componentsJoinedByString:@" / "]);
+	if (place >= choices.count) { done(); return; }
+	hookCalls = 0;
+	@synchronized (arrivedData) { arrivedData.length = 0; }
+	tap(choices[place], mode);
+	after(3, ^{
+		NSMutableString *hex = [NSMutableString string];
+		@synchronized (arrivedData) { for (NSUInteger i = 0; i < arrivedData.length; i++) [hex appendFormat:@"%02x", ((const uint8_t *)arrivedData.bytes)[i]]; }
+		NSString *match = @{ @"Transparency": @"^3e0c0[01]000000086802110200010014..3c$", @"Noise Cancellation": @"^3e0c0[01]000000086802110202010000..3c$" }[mode] ?: @"^3e0c0[01]0000000868021100.*3c$";
+		EXPECT([hex rangeOfString:match options:NSRegularExpressionSearch].location != NSNotFound, @"choosing %@ sent %@ (hook called %d times)", mode, hex.length ? hex : @"nothing", hookCalls);
+		picture([@"cc-" stringByAppendingString:[mode stringByReplacingOccurrencesOfString:@" " withString:@"-"]], ^{ choose(button, modes, index + 1); });
+	});
+}
+
+static void operate(void) {
+	UIViewController *background = onScreen(@"MRUVolumeBackgroundViewController").firstObject;
+	UIControl *button = value(background.view, @"primaryListeningModeButton");
+	EXPECT(button && !button.hidden && button.alpha > 0 && button.window, @"the noise control button is visible");
+	picture(@"cc-volume", ^{
+		if (!button.window) { done(); return; }
+		tap(button, @"the noise control button");
+		after(2, ^{
+			EXPECT([value(button, @"expanded") boolValue], @"it opens the modes");
+			picture(@"cc-modes", ^{ choose(button, @[ @"Transparency", @"Noise Cancellation", @"Off" ], 0); });
+		});
+	});
+}
+
+static void expand(void) {
+	NSArray *modules = onScreen(@"CCUIContentModuleContainerViewController");
+	REPORT(@"modules: %@", [[modules valueForKey:@"moduleIdentifier"] componentsJoinedByString:@", "]);
+	picture(@"cc-open", ^{
+		id audio = nil;
+		for (id module in modules) if ([value(module, @"moduleIdentifier") isEqual:@"com.apple.mediaremote.controlcenter.audio"]) audio = module;
+		EXPECT(audio, @"Control Center has the volume module");
+		if (!audio) { done(); return; }
+		((void (*)(id, SEL))objc_msgSend)(audio, sel_registerName("expandModule"));
+		after(3, ^{ operate(); });
+	});
+}
+
+static void open(void) {
+	id center = send(objc_getClass("SBControlCenterController"), "sharedInstance") ?: send(objc_getClass("SBControlCenterCoordinator"), "sharedInstance");
+	REPORT(@"Control Center %@, embedded %@", center, [center respondsToSelector:sel_registerName("embeddedDisplayControlCenterController")] ? value(center, @"embeddedDisplayControlCenterController") : @"-");
+	SEL can = sel_registerName("canBePresented");
+	if ([center respondsToSelector:can]) REPORT(@"can be presented: %d", ((BOOL (*)(id, SEL))objc_msgSend)(center, can));
+	SEL present = sel_registerName("presentAnimated:");
+	if (![center respondsToSelector:present]) {
+		REPORT(@"FAIL nothing to open");
+		unsigned count = 0;
+		for (NSString *name in @[ @"SBControlCenterController", @"SBControlCenterCoordinator" ]) {
+			for (Class c in @[ NSClassFromString(name) ?: NSObject.class, object_getClass(NSClassFromString(name) ?: NSObject.class) ]) {
+				Method *methods = c == NSObject.class ? NULL : class_copyMethodList(c, &count);
+				for (unsigned i = 0; methods && i < count; i++) if (strcasestr(sel_getName(method_getName(methods[i])), "present") || strcasestr(sel_getName(method_getName(methods[i])), "shared")) REPORT(@"   %@ %s", name, sel_getName(method_getName(methods[i])));
+			}
+		}
+		done();
+		return;
+	}
+	((void (*)(id, SEL, BOOL))objc_msgSend)(center, present, YES);
+	after(3, ^{ expand(); });
+}
+
+static void start(void) {
+	REPORT(@"starting on iOS %@", UIDevice.currentDevice.systemVersion);
+	protocolName = @"jp.co.sony.songpal.mdr.link";
+	connectFakeAccessory();
+	routeController(device(@"WH-1000XM3"));
+	// Control Center makes its own route controller, show our headphones in that one
+	Class c = objc_getClass("MRUSystemOutputDeviceRouteController");
+	for (NSString *sel in @[ @"primaryOutputDeviceRoute", @"systemOutputDeviceRoute" ]) if (class_getInstanceMethod(c, NSSelectorFromString(sel))) class_replaceMethod(c, NSSelectorFromString(sel), (IMP)currentRoute, "@@:");
+	for (NSString *sel in @[ @"primaryOutputDeviceAsset", @"systemOutputDeviceAsset", @"systemOutputDeviceAssetWithInCall" ]) if (class_getInstanceMethod(c, NSSelectorFromString(sel))) class_replaceMethod(c, NSSelectorFromString(sel), (IMP)currentAsset, "@@:");
+	for (NSString *sel in @[ @"secondaryOutputDeviceRoute", @"secondaryOutputDeviceAsset", @"updateOutputDevices" ]) if (class_getInstanceMethod(c, NSSelectorFromString(sel))) class_replaceMethod(c, NSSelectorFromString(sel), (IMP)nothing, "@@:");
+	REPORT(@"headphones %@", fakeRoute);
+	open();
+}
+
+static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@\n%@", e.reason, [e.callStackSymbols componentsJoinedByString:@"\n"]); }
+
+__attribute__((constructor)) static void load(void) {
+	NSSetUncaughtExceptionHandler(uncaught);
+	if (!dlopen(DIR "/Sonitus.dylib", RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ after(0, ^{ start(); }); });
+}

@@ -36,9 +36,12 @@ static NSDictionary *controlFields(id self, SEL _cmd, NSArray *names, NSString *
 	UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:root];
 	if (page && ![root isKindOfClass:NSClassFromString(page)]) [navigation pushViewController:[NSClassFromString(page) new] animated:NO];
 	self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
-	self.window.rootViewController = navigation;
+	// Settings is a split view too, which on an iPhone puts this navigation controller inside another one
+	UISplitViewController *split = [UISplitViewController new];
+	split.viewControllers = @[ [[UINavigationController alloc] initWithRootViewController:[UIViewController new]], navigation ];
+	self.window.rootViewController = split;
 	[self.window makeKeyAndVisible];
-	NSLog(@"PANEL loaded %@", navigation.topViewController);
+	NSLog(@"PANEL loaded %@ in %@ in %@", navigation.topViewController, navigation, navigation.navigationController);
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 6 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self printText:self.window]; });
 }
 

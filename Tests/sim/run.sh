@@ -19,6 +19,37 @@ if [ "$1" = e2e ]; then
 	exit
 fi
 
+if [ "$1" = springboard ]; then
+	csrutil status
+	rm -f "$out"/cc.*; touch "$out/cc.log"
+	in_sim() { xcrun simctl spawn "$udid" "$@"; }
+	in_sim launchctl setenv DYLD_INSERT_LIBRARIES "$out/loader.dylib"
+	in_sim launchctl setenv __XPC_DYLD_INSERT_LIBRARIES "$out/loader.dylib"
+	old=$(in_sim launchctl list | grep com.apple.SpringBoard | head -1); echo "SpringBoard was: $old"
+	in_sim launchctl stop com.apple.SpringBoard
+	for i in $(seq 1 180); do
+		if [ -f "$out/cc.picture" ]; then
+			xcrun simctl io "$udid" screenshot --type=jpeg "$out/$(cat "$out/cc.picture").jpg"
+			rm "$out/cc.picture"
+		fi
+		grep -q '^done' "$out/cc.log" && break
+		sleep 1
+	done
+	echo "SpringBoard is: $(in_sim launchctl list | grep com.apple.SpringBoard | head -1)"
+	in_sim launchctl unsetenv DYLD_INSERT_LIBRARIES; in_sim launchctl unsetenv __XPC_DYLD_INSERT_LIBRARIES
+	cut -c1-900 "$out/cc.log"
+	status=0
+	grep -q '^done' "$out/cc.log" || { echo "FAIL did not finish"; status=1; xcrun simctl io "$udid" screenshot --type=jpeg "$out/cc-unfinished.jpg"; }
+	grep -q '^FAIL' "$out/cc.log" && status=1
+	in_sim log show --last 4m --style compact --predicate 'process == "SpringBoard" AND (eventMessage BEGINSWITH "trace:" OR eventMessage CONTAINS "MRAVConcreteOutputDevice does" OR eventMessage CONTAINS "output context")' | cut -c1-300 | tail -30
+	sleep 3; ls ~/Library/Logs/DiagnosticReports | tail -5
+	for report in $(find ~/Library/Logs/DiagnosticReports -name "SpringBoard*.ips" | tail -2); do
+		echo "crash: $(basename "$report")"
+		tail -n +2 "$report" | jq -r '. as $r | (.exception | tostring), (.termination | tostring), (.asi | tostring), ((.lastExceptionBacktrace // .threads[.faultingThread].frames)[:18][] | "   " + (($r.usedImages[.imageIndex].name // "?") + " " + (.symbol // (.imageOffset | tostring))))' | cut -c1-600
+	done
+	exit $status
+fi
+
 case $1 in
 	panel) app=SonitusPanel; id=com.semvis.sonitus.panel; variable=PAGE; tag=PANEL; steps="SPBRootListController SPBSonyListController" ;;
 	noise) app=NoiseControl; id=com.semvis.sonitus.noisecontrol; variable=STEP; tag=NOISE; steps="button modes Cancellation Transparency" ;;

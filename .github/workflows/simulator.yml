@@ -9,10 +9,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: simulator-${{ github.ref }}
+  group: simulator-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
+  springboard:
+    name: Control Center ${{ matrix.ios }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: '18.5', image: macos-15 }
+          - { ios: '26.2', image: macos-26 }
+          - { ios: '27', image: xcode-27 }
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 40
+    env:
+      IOS: ${{ matrix.ios }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          brew install -q ldid make xz
+          git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.com/theos/theos "$HOME/theos"
+          git clone -q --depth 1 https://github.com/pizzasdu83/libcepheiIOS26 "$HOME/cephei"
+          export THEOS=$HOME/theos CEPHEI=$HOME/cephei
+          Tests/sim/build.sh . out > build.log 2>&1 || { grep -nE 'error|Error' build.log | head -40; tail -60 build.log; exit 1; }
+      - name: The real Control Center
+        run: Tests/sim/run.sh springboard out
+      - name: Settings panel
+        if: ${{ !cancelled() }}
+        run: |
+          sudo mkdir -p /Library/PreferenceBundles
+          sudo ln -sfn "$PWD/out/Frameworks/CepheiPrefs.framework" /Library/PreferenceBundles/Cephei.bundle
+          Tests/sim/run.sh panel out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: control-center-ios-${{ matrix.ios }}
+          path: out/*.jpg
+
   tweak:
     name: iOS ${{ matrix.ios }}
     strategy:
@@ -20,7 +56,6 @@ jobs:
       matrix:
         include:
           - { ios: '18.5', image: macos-15 }
-          - { ios: '27', image: xcode-27 }
     runs-on: ${{ matrix.image }}
     timeout-minutes: 60
     env:
