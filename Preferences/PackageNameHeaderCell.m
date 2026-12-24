@@ -24,6 +24,16 @@
 			(id)[UIColor colorWithRed: 0.01 green: 0.08 blue: 0.09 alpha: 1.00].CGColor
 			];
 	}
+
+	// newer iOS versions inset the table's sections and their headers, this one stays as wide as the table
+	UIView *table = self.superview;
+	while (table && ![table isKindOfClass:[UITableView class]]) {
+		table = table.superview;
+	}
+	if (table) {
+		frame.origin.x = -[self.superview convertPoint:CGPointZero toView:table].x;
+		frame.size.width = table.bounds.size.width;
+	}
 	[super setFrame:frame];
 }
 @end
