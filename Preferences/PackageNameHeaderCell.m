@@ -2,7 +2,7 @@
 #import "SPBRootListController.h"
 
 static const CGFloat kIconSize = 62;
-static const int kBars = 15;
+enum { kBars = 15 };
 // the height of the bars on each side, starting at the icon
 static const CGFloat kNoise[kBars] = { 26, 38, 18, 44, 14, 24, 32, 14, 20, 36, 12, 28, 18, 34, 16 };
 static const CGFloat kQuiet[kBars] = { 13, 11, 9, 7, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 };
