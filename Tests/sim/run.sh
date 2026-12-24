@@ -25,7 +25,7 @@ case $1 in
 esac
 xcrun simctl install "$udid" "$out/$app.app" || exit 1
 status=0
-export SIMCTL_CHILD_DUMP=$out/views.txt; rm -f "$out/views.txt"
+export SIMCTL_CHILD_DUMP=$out/views; rm -f "$out"/views-*.txt
 for step in $steps; do
 	echo "== $step"
 	export "SIMCTL_CHILD_$variable=$step"
@@ -38,10 +38,13 @@ for step in $steps; do
 	cat step.txt
 	grep -q "$tag FAIL" step.txt && status=1
 done
-if [ -f "$out/views.txt" ]; then
-	echo "== views"; cut -c1-420 "$out/views.txt"
-	root=$(xcrun simctl getenv "$udid" IPHONE_SIMULATOR_ROOT)
-	echo "== icon files"; find "$root/System/Library/PrivateFrameworks/"{MediaControls,ControlCenterUIKit}.framework "$root/System/Library/ControlCenter" \( -name '*.ca' -o -name '*.car' -o -name '*.materialrecipe' -o -name '*.visualstyleset' \) | sed "s|$root||"
+for views in "$out"/views-*.txt; do
+	[ -f "$views" ] && { echo "== $(basename "$views")"; cut -c1-420 "$views"; echo "== end"; }
+done
+if [ "$1" = noise ]; then
+	icon=$(xcrun simctl getenv "$udid" IPHONE_SIMULATOR_ROOT)/System/Library/PrivateFrameworks/MediaControls.framework/ListeningModeOff.ca
+	echo "== icon"; ls -la "$icon"; for f in "$icon"/*; do echo "-- $f"; file "$f"; head -c 700 "$f" | tr -cd '[:print:]\n'; echo; done
+	xcrun simctl spawn "$udid" log show --last 90s --style compact --predicate 'process == "NoiseControl" AND (sender == "QuartzCore" OR sender == "ControlCenterUIKit" OR sender == "MediaControls" OR eventMessage CONTAINS[c] "package" OR eventMessage CONTAINS ".ca")' | cut -c1-300 | tail -40
 	echo "== end"
 fi
 for report in $(find ~/Library/Logs/DiagnosticReports -name "$app*.ips"); do

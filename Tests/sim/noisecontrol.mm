@@ -63,8 +63,6 @@ static void labels(UIView *view, NSMutableArray *found) {
 	[root.view addSubview:self.background.view];
 	[self.background didMoveToParentViewController:root];
 
-	// iOS 27's volume slider can't lay itself out outside Control Center, the noise control buttons are not part of it
-	if (@available(iOS 27, *)) { [self start]; return; }
 	CGFloat width = [value(self.volume, @"preferredExpandedContentWidth") doubleValue] ?: 130, height = [value(self.volume, @"preferredExpandedContentHeight") doubleValue] ?: 360;
 	[root addChildViewController:self.volume];
 	for (NSString *name in @[ @"willTransitionToExpandedContentMode:", @"didTransitionToExpandedContentMode:" ]) {
@@ -74,6 +72,15 @@ static void labels(UIView *view, NSMutableArray *found) {
 	self.volume.view.frame = CGRectMake((root.view.bounds.size.width - width) / 2, (root.view.bounds.size.height - height) / 2, width, height);
 	[root.view addSubview:self.volume.view];
 	[self.volume didMoveToParentViewController:root];
+	@try {
+		if ([self.volume.view respondsToSelector:sel_registerName("setExpanded:")]) ((void (*)(id, SEL, BOOL))objc_msgSend)(self.volume.view, sel_registerName("setExpanded:"), YES);
+		[self.volume.view setNeedsLayout];
+		[self.volume.view layoutIfNeeded];
+	} @catch (NSException *e) {
+		REPORT(@"leaving out the volume slider: %@", e.reason);
+		[self.volume.view removeFromSuperview];
+		[self.volume removeFromParentViewController];
+	}
 
 	[self start];
 }
@@ -86,6 +93,21 @@ static void labels(UIView *view, NSMutableArray *found) {
 		Method *methods = class_copyMethodList(NSClassFromString(name), &count);
 		for (unsigned i = 0; i < count; i++) if (strcasestr(sel_getName(method_getName(methods[i])), "styl") || strcasestr(sel_getName(method_getName(methods[i])), "module")) [text appendFormat:@"method -[%@ %s]\n", name, sel_getName(method_getName(methods[i]))];
 	}
+	// load one of Apple's icons the way its own view does, to see the error
+	NSString *framework = [NSBundle bundleForClass:NSClassFromString(@"MRUVolumeView")].bundlePath;
+	for (NSString *name in @[ @"ListeningModeOff.ca", @"VolumeSemibold.ca", @"Volume.ca" ]) {
+		NSString *path = [framework stringByAppendingPathComponent:name];
+		[text appendFormat:@"icon %@: %@\n", path, [NSFileManager.defaultManager subpathsAtPath:path]];
+		for (NSString *type in @[ @"com.apple.coreanimation-bundle", @"com.apple.coreanimation-archive", @"com.apple.coreanimation-xml" ]) {
+			NSError *error = nil;
+			id package = nil;
+			@try {
+				package = ((id (*)(id, SEL, id, id, id, NSError **))objc_msgSend)(NSClassFromString(@"CAPackage"), sel_registerName("packageWithContentsOfURL:type:options:error:"), [NSURL fileURLWithPath:path], type, nil, &error);
+			} @catch (NSException *e) { [text appendFormat:@"icon threw %@\n", e]; }
+			[text appendFormat:@"icon as %@: %@ root %@ error %@\n", type, package, value(package, @"rootLayer"), error];
+		}
+	}
+	[text appendFormat:@"volume expanded %@ wide %@ high %@ module class %@\n", value(self.volume.view, @"expanded"), value(self.volume, @"preferredExpandedContentWidth"), value(self.volume, @"preferredExpandedContentHeight"), objc_getClass("MediaControlsAudioModule")];
 	NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:self.window];
 	for (NSUInteger i = 0; i < views.count; i++) {
 		UIView *view = views[i];
@@ -97,7 +119,7 @@ static void labels(UIView *view, NSMutableArray *found) {
 		}
 	}
 	[text appendString:((NSString *(*)(id, SEL))objc_msgSend)(self.window, sel_registerName("recursiveDescription"))];
-	[text writeToFile:NSProcessInfo.processInfo.environment[@"DUMP"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+	[text writeToFile:[NSProcessInfo.processInfo.environment[@"DUMP"] stringByAppendingFormat:@"-%@.txt", NSProcessInfo.processInfo.environment[@"STEP"]] atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
 - (void)start {
@@ -127,7 +149,7 @@ static void labels(UIView *view, NSMutableArray *found) {
 	UIControl *button = value(self.background.view, @"primaryListeningModeButton");
 	EXPECT(button && !button.hidden && button.alpha > 0 && button.window && button.bounds.size.width > 0, @"the noise control button is visible");
 	[self describe:self.background.view as:@"screen"];
-	if (!button || [step isEqual:@"button"]) { REPORT(@"done"); return; }
+	if (!button || [step isEqual:@"button"]) { [self dump]; REPORT(@"done"); return; }
 
 	[self tap:button in:button name:@"noise control button"];
 	[self after:2 run:^{
