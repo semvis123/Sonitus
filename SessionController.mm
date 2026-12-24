@@ -68,7 +68,8 @@ NSString *SessionDataReceivedNotification = @"SessionDataReceivedNotification";
 	_writeDataCondition = [[NSCondition alloc] init];
 }
 
-// open a session with the accessory and set up the input and output stream on the default run loop
+// open a session with the accessory and set up the input and output stream on the main run loop,
+// the caller can be on a background queue whose run loop never runs
 -(bool)openSession {
 	if (_session == nil && _protocolString && _accessory) {
 		[_accessory setDelegate:self];
@@ -76,11 +77,11 @@ NSString *SessionDataReceivedNotification = @"SessionDataReceivedNotification";
 
 		if (_session) {
 			[[_session inputStream] setDelegate:self];
-			[[_session inputStream] scheduleInRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+			[[_session inputStream] scheduleInRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
 			[[_session inputStream] open];
 
 			[[_session outputStream] setDelegate:self];
-			[[_session outputStream] scheduleInRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+			[[_session outputStream] scheduleInRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
 			[[_session outputStream] open];
 		} else {
 			NSLog(@"creating session failed");
@@ -97,10 +98,10 @@ NSString *SessionDataReceivedNotification = @"SessionDataReceivedNotification";
 -(void)closeSession {
 	if (_session != nil) {
 		[[_session inputStream] close];
-		[[_session inputStream] removeFromRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+		[[_session inputStream] removeFromRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
 		[[_session inputStream] setDelegate:nil];
 		[[_session outputStream] close];
-		[[_session outputStream] removeFromRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+		[[_session outputStream] removeFromRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
 		[[_session outputStream] setDelegate:nil];
 	}
 	_session = nil;

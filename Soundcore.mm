@@ -1,4 +1,5 @@
 #import "Soundcore.h"
+#import <rootless.h>
 
 @implementation SoundcoreController {}
 
@@ -15,7 +16,7 @@
 -(void)setCurrentBluetoothListeningMode:(NSString *)listeningMode {
 	pid_t pid;
 	const char *args[] = {"killall", "-9", "SoundCore", NULL};
-	posix_spawn(&pid, "/usr/bin/killall", NULL, NULL, (char *const *)args, NULL);
+	posix_spawn(&pid, ROOT_PATH("/usr/bin/killall"), NULL, NULL, (char *const *)args, NULL);
 
 	self.shouldChangeTolisteningMode = listeningMode;
 	if (self.centralManager == nil) {
