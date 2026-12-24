@@ -47,9 +47,15 @@ static id sessionOut(id self, SEL _cmd) { return objc_getAssociatedObject(self, 
 
 static id subclassInstance(const char *superName, NSDictionary<NSString *, NSValue *> *methods) {
 	Class super_ = objc_getClass(superName);
-	Class c = objc_allocateClassPair(super_, [NSString stringWithFormat:@"Fake%s", superName].UTF8String, 0) ?: objc_getClass([NSString stringWithFormat:@"Fake%s", superName].UTF8String);
-	for (NSString *sel in methods) class_addMethod(c, NSSelectorFromString(sel), (IMP)methods[sel].pointerValue, "@@:@");
-	class_addMethod(c, sel_registerName("dealloc"), (IMP)noDealloc, "v@:");
+	NSString *name = [NSString stringWithFormat:@"Fake%s", superName];
+	Class c = objc_getClass(name.UTF8String);
+	if (!c) {
+		c = objc_allocateClassPair(super_, name.UTF8String, 0);
+		// key-value coding only accepts getters with the right signature
+		for (NSString *sel in methods) class_addMethod(c, NSSelectorFromString(sel), (IMP)methods[sel].pointerValue, [sel hasSuffix:@":"] ? "v@:@" : "@@:");
+		class_addMethod(c, sel_registerName("dealloc"), (IMP)noDealloc, "v@:");
+		objc_registerClassPair(c);
+	}
 	return (__bridge_transfer id)(__bridge void *)class_createInstance(c, 0);
 }
 #define IMPV(f) [NSValue valueWithPointer:(void *)f]
@@ -106,7 +112,10 @@ static id routeController(AVOutputDevice *avDevice) {
 	SEL withContext = sel_registerName("initWithAVOutputDevice:outputContext:"), withoutContext = sel_registerName("initWithAVOutputDevice:");
 	id mrDevice = nil;
 	if ([mrClass instancesRespondToSelector:withContext]) {   // newer iOS insists on a context
-		id context = send(objc_getClass("AVOutputContext"), "sharedSystemAudioContext");
+		id context = nil;
+		for (NSString *shared in @[ @"sharedSystemAudioContext", @"outputContext", @"auxiliaryOutputContext", @"sharedAudioPresentationOutputContext", @"iTunesAudioContext" ]) {
+			if ((context = send(objc_getClass("AVOutputContext"), shared.UTF8String))) { NSLog(@"using -[AVOutputContext %@]", shared); break; }
+		}
 		if (!context) CFBridgingRetain(context = subclassInstance("AVOutputContext", @{}));
 		mrDevice = ((id (*)(id, SEL, id, id))objc_msgSend)([mrClass alloc], withContext, avDevice, context);
 	} else if ([mrClass instancesRespondToSelector:withoutContext]) {

@@ -15,7 +15,7 @@ if [ "$1" = probe ]; then
 	exit
 fi
 if [ "$1" = e2e ]; then
-	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null
+	perl -e 'alarm 240; exec @ARGV' xcrun simctl spawn "$udid" "$out/e2e" "$out/Sonitus.dylib" < /dev/null 2>&1 | grep -vE 'IAP|#ExternalAccessory'
 	exit
 fi
 
@@ -31,7 +31,7 @@ for step in $steps; do
 	since=$(date '+%Y-%m-%d %H:%M:%S')
 	xcrun simctl launch --terminate-running-process "$udid" $id || status=1
 	sleep 14
-	xcrun simctl spawn "$udid" launchctl list | grep -q $id || { echo "FAIL $step: the app is not running any more"; status=1; }
+	xcrun simctl spawn "$udid" launchctl list | grep $id > /dev/null || { echo "FAIL $step: the app is not running any more"; status=1; }
 	xcrun simctl io "$udid" screenshot --type=jpeg "$out/$1-$step.jpg"
 	xcrun simctl spawn "$udid" log show --start "$since" --style compact --predicate "process == \"$app\" AND (eventMessage CONTAINS \"$tag\" OR eventMessage CONTAINS \"exception\")" | grep -oE "$tag .*|.*exception.*" | cut -c1-500 > step.txt
 	cat step.txt
