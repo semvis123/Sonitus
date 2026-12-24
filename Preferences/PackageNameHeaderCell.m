@@ -91,9 +91,9 @@ static CALayer *makeBar(CALayer *parent, UIColor *color, CGFloat width, CGFloat 
 	return 150;
 }
 
-- (void)setFrame:(CGRect)frame {
+// iOS insets the table's sections and their headers, this one stays as wide as the table
+- (CGRect)fullWidth:(CGRect)frame {
 	frame.origin.y = 0;
-	// newer iOS versions inset the table's sections and their headers, this one stays as wide as the table
 	UIView *table = self.superview;
 	while (table && ![table isKindOfClass:[UITableView class]]) {
 		table = table.superview;
@@ -102,11 +102,23 @@ static CALayer *makeBar(CALayer *parent, UIColor *color, CGFloat width, CGFloat 
 		frame.origin.x = -[self.superview convertPoint:CGPointZero toView:table].x;
 		frame.size.width = table.bounds.size.width;
 	}
-	[super setFrame:frame];
+	return frame;
+}
+
+- (void)setFrame:(CGRect)frame {
+	[super setFrame:[self fullWidth:frame]];
 }
 
 - (void)layoutSubviews {
 	[super layoutSubviews];
+
+	// iOS 15 and 16 only set the frame before the header is in its place
+	CGRect frame = [self fullWidth:self.frame];
+	if (!CGRectEqualToRect(frame, self.frame)) {
+		self.bounds = CGRectMake(0, 0, frame.size.width, frame.size.height);
+		self.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+	}
+
 	CGFloat width = self.bounds.size.width, middle = 6 + kIconSize / 2;
 	_above.frame = CGRectMake(0, -1000, width, 1000);
 	_title.frame = CGRectMake(0, 76, width, 34);
