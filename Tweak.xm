@@ -52,7 +52,7 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 %group ListeningModeOff
 %hook MRUHearingServiceController
 
-// iOS 26+ hides Off unless the headphones' hearing record allows it, other brands don't have such a record
+// Newer iOS versions (seen on 18.5 and 27) hide Off unless the headphones' hearing record allows it, other brands don't have such a record
 -(BOOL)primaryListeningModeOffAllowed {
 	NSString *name = [[[self outputDeviceRouteController] primaryOutputDeviceRoute] routeName];
 	return ([preferences boolForKey:@"Enabled"] && [name isEqual:[preferences objectForKey:@"HeadphonesName"]]) || %orig;
