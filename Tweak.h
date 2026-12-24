@@ -18,3 +18,15 @@ HBPreferences *preferences;
 -(NSString *)name;
 -(NSString *)ID;
 @end
+
+@interface MPAVRoute : NSObject
+-(NSString *)routeName;
+@end
+
+@interface MRUSystemOutputDeviceRouteController : NSObject
+-(MPAVRoute *)primaryOutputDeviceRoute;
+@end
+
+@interface MRUHearingServiceController : NSObject
+-(MRUSystemOutputDeviceRouteController *)outputDeviceRouteController;
+@end

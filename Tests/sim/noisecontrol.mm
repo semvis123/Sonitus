@@ -125,11 +125,20 @@ static void labels(UIView *view, NSMutableArray *found) {
 }
 @end
 
+// Apple's checks that only SpringBoard loads these frameworks
+@interface Lenient : NSAssertionHandler
+@end
+@implementation Lenient
+- (void)handleFailureInMethod:(SEL)sel object:(id)object file:(NSString *)file lineNumber:(NSInteger)line description:(NSString *)format, ... { REPORT(@"ignored assertion: %@", format); }
+- (void)handleFailureInFunction:(NSString *)name file:(NSString *)file lineNumber:(NSInteger)line description:(NSString *)format, ... { REPORT(@"ignored assertion: %@", format); }
+@end
+
 static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@", e.reason); }
 
 int main(int argc, char **argv) {
 	@autoreleasepool {
 		NSSetUncaughtExceptionHandler(uncaught);
+		NSThread.currentThread.threadDictionary[NSAssertionHandlerKey] = [Lenient new];
 		// the Control Center module that owns this screen, brings in everything the screen needs
 		if (!dlopen("/System/Library/ControlCenter/Bundles/MediaControlsAudioModule.bundle/MediaControlsAudioModule", RTLD_NOW)) REPORT(@"audio module: %s", dlerror());
 		dlopen("/System/Library/PrivateFrameworks/ControlCenterUI.framework/ControlCenterUI", RTLD_NOW);

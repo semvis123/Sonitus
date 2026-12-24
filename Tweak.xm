@@ -49,6 +49,17 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 }
 %end
 
+%group ListeningModeOff
+%hook MRUHearingServiceController
+
+// iOS 26+ hides Off unless the headphones' hearing record allows it, other brands don't have such a record
+-(BOOL)primaryListeningModeOffAllowed {
+	NSString *name = [[[self outputDeviceRouteController] primaryOutputDeviceRoute] routeName];
+	return ([preferences boolForKey:@"Enabled"] && [name isEqual:[preferences objectForKey:@"HeadphonesName"]]) || %orig;
+}
+%end
+%end
+
 %ctor {
 	preferences = [[HBPreferences alloc] initWithIdentifier:@"com.semvis.sonituspreferences"];
 	[preferences registerDefaults:@{
@@ -65,4 +76,9 @@ NSString *previous = @"AVOutputDeviceBluetoothListeningModeNormal";
 	// it in on all of them. Without this the hooks silently don't install if it isn't loaded yet.
 	dlopen("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", RTLD_NOW);
 	%init;
+
+	dlopen("/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls", RTLD_NOW);
+	if (%c(MRUHearingServiceController)) {
+		%init(ListeningModeOff);
+	}
 }

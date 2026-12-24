@@ -86,10 +86,15 @@ int main(int argc, char **argv) {
 			id module = objc_getClass("MRUAudioModuleController") ? create("MRUAudioModuleController", "initWithOutputDeviceRouteController:", route, nil) : nil;
 			id controller = send(module, "listeningModeController") ?: create("MRUListeningModeController", "initWithOutputDeviceRouteController:", route, nil);
 			id service = send(controller, "hearingServiceController");
-			SEL offAllowed = sel_registerName("primaryListeningModeOffAllowed");
+			SEL offAllowed = sel_registerName("primaryListeningModeOffAllowed"), update = sel_registerName("systemOutputDeviceRouteControllerDidUpdateOutputDevices:");
+			[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
+			// what the system does when headphones connect
+			for (id observer in service ? @[ service, controller ] : @[ controller ]) {
+				if ([observer respondsToSelector:update]) ((void (*)(id, SEL, id))objc_msgSend)(observer, update, route);
+			}
+			[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
 			printf("      module %s, hearing service %s, Off allowed: %s\n", [module description].UTF8String ?: "none", [service description].UTF8String ?: "none",
 				[service respondsToSelector:offAllowed] ? (((BOOL (*)(id, SEL))objc_msgSend)(service, offAllowed) ? "yes" : "no") : "not asked on this iOS");
-			[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
 			// a list and a string, or one object that describes both, depending on the version
 			NSString *shown = [NSString stringWithFormat:@"available: %@, current: %@", [send(controller, "availablePrimaryListeningModes") componentsJoinedByString:@" "], send(controller, "primaryListeningMode")];
 			BOOL all = [shown containsString:kNormal] && [shown containsString:kNC] && [shown containsString:kTransparency];
@@ -106,6 +111,10 @@ int main(int argc, char **argv) {
 					[c.mode substringFromIndex:36], hex.length ? hex : @"nothing arrived", hookCalls, hookRanOnMainThread ? @"main" : @"background");
 				closeSession();
 			}
+			// and once more, writing down which of Apple's methods carry the change
+			fakeRoute = [Spy on:fakeRoute];
+			((void (*)(id, SEL, id, id))objc_msgSend)(controller, sel_registerName("setPrimaryListeningMode:completion:"), kNC, ^{ NSLog(@"trace: completed"); });
+			received(3);
 		} @catch (NSException *e) { EXPECT(NO, @"Control Center code threw %@", e.reason); }
 
 		printf("%d failure(s)\n", failures);

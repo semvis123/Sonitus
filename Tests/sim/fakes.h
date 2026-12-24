@@ -153,6 +153,37 @@ static void trace(const char *cls, const char *sel) {
 	}), method_getTypeEncoding(m));
 }
 
+// passes everything on to Apple's route or device object, and writes down what was asked
+@interface Spy : NSProxy
+@end
+@implementation Spy { id _real; }
++ (id)on:(id)real {
+	static NSMutableArray *all;
+	if (!all) all = [NSMutableArray new];
+	Spy *spy = [Spy alloc];
+	spy->_real = real;
+	[all addObject:spy];
+	return spy;
+}
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel { return [_real methodSignatureForSelector:sel]; }
+- (void)forwardInvocation:(NSInvocation *)invocation {
+	[invocation invokeWithTarget:_real];
+	const char *type = invocation.methodSignature.methodReturnType;
+	NSString *answer = @"";
+	if (type[0] == '@') {
+		__unsafe_unretained id result = nil;
+		[invocation getReturnValue:&result];
+		answer = [NSString stringWithFormat:@" = %.90s", [result description].UTF8String ?: "nil"];
+		if ([NSStringFromClass([result class]) hasPrefix:@"MRAV"]) { __unsafe_unretained id spy = [Spy on:result]; [invocation setReturnValue:&spy]; }
+	} else if (type[0] == 'B' || type[0] == 'c') {
+		BOOL result = NO;
+		[invocation getReturnValue:&result];
+		answer = result ? @" = yes" : @" = no";
+	}
+	NSLog(@"trace: -[%@ %@]%@", object_getClass(_real), NSStringFromSelector(invocation.selector), answer);
+}
+@end
+
 static void connectFakeAccessory(void) {
 	fakeAccessory = subclassInstance("EAAccessory", @{ @"macAddress": IMPV(fakeMac), @"protocolStrings": IMPV(fakeProtocols), @"setDelegate:": IMPV(ignoreSetter) });
 	CFBridgingRetain(fakeAccessory);
