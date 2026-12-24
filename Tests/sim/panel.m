@@ -84,6 +84,9 @@ static void later(double seconds, dispatch_block_t block) { dispatch_after(dispa
 	NSString *(^shown)(void) = ^{ return cellOf(root, headphones).detailTextLabel.text; };
 	UISwitch *enabled = (UISwitch *)[cellOf(root, [root specifierForID:@"Enabled"]) control];
 
+	// left off by an earlier page
+	if (![@[ @"main", @"off" ] containsObject:page] && !enabled.on) { enabled.on = YES; [enabled sendActionsForControlEvents:UIControlEventValueChanged]; }
+
 	if ([page isEqualToString:@"main"]) {
 		CHECK(enabled.on, @"enabled at first");
 		CHECK([shown() isEqual:@"WH-1000XM3"], @"headphones row shows %@", shown());
@@ -95,7 +98,6 @@ static void later(double seconds, dispatch_block_t block) { dispatch_after(dispa
 		enabled.on = NO; [enabled sendActionsForControlEvents:UIControlEventValueChanged];
 		CHECK(![[root readPreferenceValue:[root specifierForID:@"Enabled"]] boolValue], @"switching off is saved");
 		CHECK(![[cellOf(root, headphones) valueForKey:@"cellEnabled"] boolValue], @"the headphones row is dimmed");
-		later(8.5, ^{ enabled.on = YES; [enabled sendActionsForControlEvents:UIControlEventValueChanged]; }); // after the picture, for the next page
 	} else if ([page isEqualToString:@"unpaired"]) {
 		CHECK([shown() isEqual:@"None paired"], @"headphones row shows %@", shown());
 		tapRow(root, headphones);
