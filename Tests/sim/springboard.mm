@@ -132,6 +132,18 @@ static void operate(void) {
 	});
 }
 
+// what Apple's route controller tells its observers when headphones connect
+static void announce(id container) {
+	id background = value(container, @"backgroundViewController"), module = [background respondsToSelector:sel_registerName("audioModuleController")] ? value(background, @"audioModuleController") : nil;
+	id routes = value(module ?: background, @"outputDeviceRouteController");
+	NSArray *observers = [value(routes, @"observers") allObjects];
+	for (NSString *name in @[ @"systemOutputDeviceRouteControllerDidUpdateOutputDevices:", @"systemOutputDeviceRouteControllerDidUpdateOutputDeviceProperties:" ]) {
+		for (id observer in observers) if ([observer respondsToSelector:NSSelectorFromString(name)]) ((void (*)(id, SEL, id))objc_msgSend)(observer, NSSelectorFromString(name), routes);
+	}
+	id modes = module ? value(module, @"listeningModeController") : nil;
+	REPORT(@"told %@ about the headphones, route %@, modes %@", [[observers valueForKey:@"class"] componentsJoinedByString:@", "], value(routes, @"primaryOutputDeviceRoute"), modes ? value(modes, @"availablePrimaryListeningModes") : @"-");
+}
+
 static void expand(void) {
 	NSArray *modules = onScreen(@"CCUIContentModuleContainerViewController");
 	id repository = send(objc_getClass("CCSModuleRepository"), "sharedInstance"), settings = send(objc_getClass("CCSModuleSettingsProvider"), "sharedProvider");
@@ -146,6 +158,7 @@ static void expand(void) {
 		for (id module in modules) if ([value(module, @"moduleIdentifier") isEqual:@"com.apple.mediaremote.controlcenter.audio"]) audio = module;
 		EXPECT(audio, @"Control Center has the volume module");
 		if (!audio) { done(); return; }
+		announce(audio);
 		((void (*)(id, SEL))objc_msgSend)(audio, sel_registerName("expandModule"));
 		after(3, ^{ operate(); });
 	});
