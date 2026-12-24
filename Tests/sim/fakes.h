@@ -153,6 +153,31 @@ static void trace(const char *cls, const char *sel) {
 	}), method_getTypeEncoding(m));
 }
 
+// Apple looks headphones up by ID among the current audio outputs, which a simulator doesn't have. The same goes for
+// the endpoint that does so: note which one handles the change
+static NSArray *connectedOutputs;
+static id currentOutputs(id self, SEL _cmd) { return connectedOutputs; }
+static void connectOutput(id mrDevice) {
+	connectedOutputs = @[ mrDevice ];
+	for (NSString *cls in @[ @"MRAVOutputContext", @"MRAVConcreteOutputContext", @"MRAVOutputContextEndpoint" ]) {
+		for (NSString *sel in @[ @"outputDevices", @"outputDevicesSnapshot", @"concreteOutputDevices" ]) {
+			Class c = NSClassFromString(cls);
+			if (class_getInstanceMethod(c, NSSelectorFromString(sel))) class_replaceMethod(c, NSSelectorFromString(sel), (IMP)currentOutputs, "@@:");
+		}
+	}
+	SEL set = sel_registerName("setListeningMode:outputDeviceUID:queue:completion:");
+	for (NSString *cls in @[ @"MRAVEndpoint", @"MRAVOutputContextEndpoint" ]) {
+		Class c = NSClassFromString(cls);
+		Method m = class_getInstanceMethod(c, set);
+		if (!m || (c != objc_getClass("MRAVEndpoint") && m == class_getInstanceMethod(class_getSuperclass(c), set))) continue;
+		void (*original)(id, SEL, id, id, id, id) = (void (*)(id, SEL, id, id, id, id))method_getImplementation(m);
+		method_setImplementation(m, imp_implementationWithBlock(^(id me, id mode, id uid, id queue, id completion) {
+			NSLog(@"trace: -[%@ setListeningMode:outputDeviceUID:] in %@, for %@", cls, [me class], uid);
+			original(me, set, mode, uid, queue, completion);
+		}));
+	}
+}
+
 // passes everything on to Apple's route or device object, and writes down what was asked
 @interface Spy : NSProxy
 @end
@@ -258,10 +283,10 @@ static id routeController(AVOutputDevice *avDevice) {
 		for (unsigned i = 0; i < count; i++) if (strstr(sel_getName(method_getName(methods[i])), "init")) NSLog(@"%s has %s", cls, sel_getName(method_getName(methods[i])));
 		return nil;
 	}
+	connectOutput(mrDevice);
 	fakeRoute = create("MPAVOutputDeviceRoute", "initWithOutputDevices:", @[ mrDevice ], nil);
 	fakeAsset = create("MRUOutputDeviceAsset", "initWithOutputDeviceRoute:", fakeRoute, nil);
 	trace("MRAVConcreteOutputDevice", "setCurrentBluetoothListeningMode:error:");
-	trace("MPAVOutputDeviceRoute", "setCurrentBluetoothListeningMode:error:");
 	NSLog(@"device %@, route %@, asset %@", mrDevice, fakeRoute, fakeAsset);
 
 	Class c = objc_allocateClassPair(objc_getClass("MRUSystemOutputDeviceRouteController"), "FakeRouteController", 0);

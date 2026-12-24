@@ -132,6 +132,9 @@ static void labels(UIView *view, NSMutableArray *found) {
 - (void)handleFailureInFunction:(NSString *)name file:(NSString *)file lineNumber:(NSInteger)line description:(NSString *)format, ... { REPORT(@"ignored assertion: %@", format); }
 @end
 
+// how far the volume slider is pulled past its end, needs the real Control Center on iOS 26+
+static double notStretched(id self, SEL _cmd) { return 0; }
+
 static void uncaught(NSException *e) { REPORT(@"FAIL exception: %@", e.reason); }
 
 int main(int argc, char **argv) {
@@ -142,6 +145,10 @@ int main(int argc, char **argv) {
 		if (!dlopen("/System/Library/ControlCenter/Bundles/MediaControlsAudioModule.bundle/MediaControlsAudioModule", RTLD_NOW)) REPORT(@"audio module: %s", dlerror());
 		dlopen("/System/Library/PrivateFrameworks/ControlCenterUI.framework/ControlCenterUI", RTLD_NOW);
 		dlopen("/System/Library/PrivateFrameworks/MediaControls.framework/MediaControls", RTLD_NOW);
+		if (@available(iOS 26, *)) {
+			Method stretch = class_getInstanceMethod(objc_getClass("CCUIBaseSliderView"), sel_registerName("_effectiveStretchAmount"));
+			if (stretch) method_setImplementation(stretch, (IMP)notStretched);
+		}
 		NSString *tweak = [NSBundle.mainBundle pathForResource:@"Sonitus" ofType:@"dylib"];
 		if (!dlopen(tweak.UTF8String, RTLD_NOW)) REPORT(@"FAIL tweak did not load: %s", dlerror());
 		return UIApplicationMain(argc, argv, nil, @"AppDelegate");
